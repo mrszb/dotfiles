@@ -34,23 +34,39 @@ Set-PSReadLineKeyHandler -Chord 'Ctrl+y' -Function Redo
 
 
 # Functions
+# Cleanup #5: conservative PowerShell 7 modernization (2026-08-12).
 function Update-Profile {
     #Invoke-WebRequest -Uri https://github.com/ChrisTitusTech/powershell-profile/raw/main/Microsoft.PowerShell_profile.ps1 -OutFile $Profile
     Write-Host "NOT Updated PowerShell Profile" -ForegroundColor Green
 }
 
 # File / Directory Utilities
-function touch ($File) {
-    if (Test-Path $File) {
-        (Get-Item $File).LastWriteTime = Get-Date
-    } else {
-        New-Item $File -ItemType File | Out-Null
+function touch {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, Position = 0)]
+        [ValidateNotNullOrEmpty()]
+        [string]$File
+    )
+
+    if (Test-Path -LiteralPath $File) {
+        (Get-Item -LiteralPath $File).LastWriteTime = Get-Date
+    }
+    else {
+        New-Item -Path $File -ItemType File | Out-Null
     }
 }
 
-function mkcd ($Path) {
+function mkcd {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, Position = 0)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Path
+    )
+
     New-Item -Path $Path -ItemType Directory -Force | Out-Null
-    Set-Location -Path $Path
+    Set-Location -LiteralPath $Path
 }
 
 function trash ($Path) {
@@ -65,8 +81,15 @@ function ff ($Name) {
     Get-ChildItem -Recurse -Filter $Name -File | Select-Object -ExpandProperty FullName
 }
 
-function head ($Path) {
-    Get-Content $Path -Head 10
+function head {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, Position = 0)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Path
+    )
+
+    Get-Content -LiteralPath $Path -TotalCount 10
 }
 
 function sed ($File, $Find, $Replace) {
@@ -110,6 +133,10 @@ function Invoke-TrustedRemotePowerShellScript {
         )
     )
 
+    if ($Uri.Scheme -ne 'https') {
+        throw "Refusing to download a PowerShell script over non-HTTPS URI '$Uri'."
+    }
+
     $tempFile = Join-Path ([System.IO.Path]::GetTempPath()) ("remote-script-{0}.ps1" -f [guid]::NewGuid())
 
     try {
@@ -121,6 +148,9 @@ function Invoke-TrustedRemotePowerShellScript {
             -ErrorAction Stop
 
         $finalUri = $response.BaseResponse.RequestMessage.RequestUri
+        if ($finalUri -and $finalUri.Scheme -ne 'https') {
+            throw "Refusing to execute script redirected to non-HTTPS URI '$finalUri'."
+        }
         if ($finalUri -and $finalUri.Host -notin $AllowedHosts) {
             throw "Refusing to execute script redirected to untrusted host '$($finalUri.Host)'."
         }
@@ -334,7 +364,7 @@ function Show-Help {
 
 # ░░ ADMIN CHECK AND WINDOW TITLE
 $identity  = [Security.Principal.WindowsIdentity]::GetCurrent()
-$principal = New-Object Security.Principal.WindowsPrincipal $identity
+$principal = [Security.Principal.WindowsPrincipal]::new($identity)
 $isAdmin   = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 $Host.UI.RawUI.WindowTitle = "PowerShell $($PSVersionTable.PSVersion)"
@@ -355,18 +385,33 @@ function sha1    { Get-FileHash -Algorithm SHA1 $args }
 function sha256  { Get-FileHash -Algorithm SHA256 $args }
 
 # ░░ WAKE-ON-LAN
-function wake_on_lan([string]$mac) {
-    $macBytes = $mac -split "[:-]" | ForEach-Object { [Byte] "0x$_" }
-    [Byte[]]$packet = (,0xFF * 6) + ($macBytes * 16)
-    $udp = New-Object System.Net.Sockets.UdpClient
-    $udp.Connect(([System.Net.IPAddress]::Broadcast),7)
-    $udp.Send($packet, $packet.Length)
-    $udp.Close()
+function wake_on_lan {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidatePattern('^(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$')]
+        [string]$Mac
+    )
+
+    $macBytes = $Mac -split '[:-]' | ForEach-Object { [byte]"0x$_" }
+    [byte[]]$packet = (,0xFF * 6) + ($macBytes * 16)
+    $udp = [System.Net.Sockets.UdpClient]::new()
+
+    try {
+        $udp.Connect([System.Net.IPAddress]::Broadcast, 7)
+        [void]$udp.Send($packet, $packet.Length)
+    }
+    finally {
+        $udp.Dispose()
+    }
 }
 
 # ░░ GET PUBLIC IP
 function Get-PubIP {
-    Invoke-RestMethod -Uri http://ifconfig.me/ip
+    [CmdletBinding()]
+    param()
+
+    Invoke-RestMethod -Uri 'https://ifconfig.me/ip' -ErrorAction Stop
 }
 
 # ░░ CHANGE DIRECTORY TO COMMON LOCATIONS
@@ -388,23 +433,27 @@ ssh-copy-id "user@192.168.1.10"
 #>
 
 function ssh-copy-id {
+    [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $true)]
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
         [string]$userAtMachine,
 
-        [string]$port = 22,
+        [ValidateRange(1, 65535)]
+        [int]$port = 22,
 
+        [ValidateNotNullOrEmpty()]
         [string]$keyPath = "$env:USERPROFILE\.ssh\id_rsa.pub"
     )
 
-    if (!(Test-Path $keyPath)) {
-        Write-Error "ERROR: Public key not found at '$keyPath'"
+    if (-not (Test-Path -LiteralPath $keyPath -PathType Leaf)) {
+        Write-Error "Public key not found at '$keyPath'"
         return
     }
 
     $remoteCommand = "umask 077; test -d ~/.ssh || mkdir ~/.ssh; cat >> ~/.ssh/authorized_keys || exit 1"
 
-    Get-Content $keyPath | ssh -p $port $userAtMachine $remoteCommand
+    Get-Content -LiteralPath $keyPath | ssh -p $port $userAtMachine $remoteCommand
 
     if ($LASTEXITCODE -eq 0) {
         Write-Host "✔ Key successfully copied to $userAtMachine" -ForegroundColor Green
@@ -422,10 +471,14 @@ function wake_on_lan_([string]$mac)
 
     $MacByteArray = $Mac -split "[:-]" | ForEach-Object { [Byte] "0x$_"}
     [Byte[]] $MagicPacket = (,0xFF * 6) + ($MacByteArray  * 16)
-    $UdpClient = New-Object System.Net.Sockets.UdpClient
-    $UdpClient.Connect(([System.Net.IPAddress]::Broadcast),7)
-    $UdpClient.Send($MagicPacket,$MagicPacket.Length)
-    $UdpClient.Close()
+    $UdpClient = [System.Net.Sockets.UdpClient]::new()
+    try {
+        $UdpClient.Connect([System.Net.IPAddress]::Broadcast, 7)
+        [void]$UdpClient.Send($MagicPacket, $MagicPacket.Length)
+    }
+    finally {
+        $UdpClient.Dispose()
+    }
 }
 
 
@@ -568,7 +621,7 @@ function jupytercode
 {
     param
     (
-        [String] $action
+        [string]$action
     )
 
     $pathCode = Get-DropboxPath | Join-Path -ChildPath 'jupyter_code'
@@ -653,7 +706,7 @@ function Add-AppPath
 {
     param
     (
-        [String] $app
+        [string]$app
     )
 
     $prependpath = ''
@@ -726,9 +779,8 @@ function vsdev {
     & "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
 }
 
-function chromeq
-{
-	. "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" --profile-directory="ProfileQ"
+function chromeq {
+    & 'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe' '--profile-directory=ProfileQ'
 }
 # Minecraft S functions
 
@@ -777,7 +829,7 @@ function Stop-MinecraftServer {
 }
 
 function Backup-MinecraftWorld {
-    $timestamp = Get-Date -UFormat "%Y%m%d-%H%M%S"
+    $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $worldDir = "C:\tools\minecraft\world"
     $backupZip = "C:\tools\minecraft\backups\world-$timestamp.zip"
 
@@ -810,7 +862,7 @@ function Send-RconCommand {
         $bodyBytes = [System.Text.Encoding]::ASCII.GetBytes($body)
         $packetLength = $bodyBytes.Length + 10  # ID + Type + 2 null bytes
 
-        $writer = New-Object System.IO.BinaryWriter $stream
+        $writer = [System.IO.BinaryWriter]::new($stream)
         $writer.Write([int]$packetLength)
         $writer.Write([int]$id)
         $writer.Write([int]$type)
@@ -824,7 +876,7 @@ function Send-RconCommand {
     function Read-Packet {
         param ($stream)
 
-        $reader = New-Object System.IO.BinaryReader $stream
+        $reader = [System.IO.BinaryReader]::new($stream)
         $length = $reader.ReadInt32()
         $id     = $reader.ReadInt32()
         $type   = $reader.ReadInt32()
@@ -838,7 +890,7 @@ function Send-RconCommand {
     }
 
     try {
-        $client = New-Object System.Net.Sockets.TcpClient
+        $client = [System.Net.Sockets.TcpClient]::new()
         $client.Connect($Server, $Port)
         $stream = $client.GetStream()
     } catch {
@@ -989,14 +1041,12 @@ function Test-Debug {
 
 
 
-function wake_cubefc
-{
-    . "ssh " "pinas" "/home/pi/bin/wake cubefc"
+function wake_cubefc {
+    & ssh 'pinas' '/home/pi/bin/wake cubefc'
 }
 
-function pipenvjupyter
-{
-    . "pipenv " "run" "jupyter" "lab"
+function pipenvjupyter {
+    & pipenv run jupyter lab
 }
 
 
@@ -1012,22 +1062,22 @@ function get_backup_dir
 {
     param
     (
-        [String] $compname
+        [string]$compname
     )
-    [String] $backupdir =""
+    [string]$backupdir = ''
 
-    if ($comp_name.CsName -eq "MASINA")
+    if ($compname.CsName -eq "MASINA")
     {
         $driveLetter = (Get-Volume -FriendlyName "diskdata").DriveLetter
         $backupdir = $driveLetter + ":\\backup" 
     }
-    if ($comp_name.CsName -eq "LG17")
+    if ($compname.CsName -eq "LG17")
     {
         $driveLetter = (Get-Volume -FriendlyName "diskdata").DriveLetter
         $backupdir = $driveLetter + ":\\backup"
     }
 
-    if ($comp_name.CsName -eq "MAMUSKA")
+    if ($compname.CsName -eq "MAMUSKA")
     {
         $driveLetter = (Get-Volume -FileSystemLabel "8t_backup").DriveLetter
         $backupdir = $driveLetter + ":\\backup"
@@ -1040,7 +1090,7 @@ function get_backup_dir
 function Backup-Email
 {
     $comp_name = get-computerinfo -Property CsName
-    $dt = Get-Date -UFormat "%Y%m%d-%H%M%S"
+    $dt = Get-Date -Format 'yyyyMMdd-HHmmss'
 
     $zipname = "email-" + $comp_name.CsName + "-" + $dt + ".zip"
     $zippath = (get_backup_dir  $comp_name ) + "\" + $zipname
@@ -1060,7 +1110,7 @@ function Backup-Email
 function Backup-Projects
 {
     $comp_name = get-computerinfo -Property CsName
-    $dt = Get-Date -UFormat "%Y%m%d-%H%M%S"
+    $dt = Get-Date -Format 'yyyyMMdd-HHmmss'
 
     $zipname = "projects-" + $comp_name.CsName + "-" + $dt + ".zip"
     $zippath = (get_backup_dir  $comp_name ) + "\\" + $zipname
@@ -1106,14 +1156,7 @@ $global:PSColor = @{
 #Set-Alias ls Get-ChildItem-Color -option AllScope -Force
 #Set-Alias dir Get-ChildItem-Color -option AllScope -Force
 
-# Helper function to change directory to my development workspace
-# Change c:\ws to your usual workspace and everytime you type
-# in cws from PowerShell it will take you directly there.
-function cws { Set-Location $env:USERPROFILE\projects }
-
-# Helper function to set location to the User Profile directory
-function cuserprofile { Set-Location ~ }
-Set-Alias ~ cuserprofile -Option AllScope
+# cws, cuserprofile, and the ~ alias are defined above.
 
 # Helper function to show Unicode character
 function U
@@ -1138,8 +1181,8 @@ function U
 
 # Chocolatey profile
 $ChocolateyProfile = "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"
-if (Test-Path($ChocolateyProfile)) {
-  Import-Module "$ChocolateyProfile"
+if (Test-Path -LiteralPath $ChocolateyProfile -PathType Leaf) {
+    Import-Module -Name $ChocolateyProfile
 }
 
 ##function mklink { cmd /c mklink $args }
@@ -1247,7 +1290,7 @@ function System-Inventory {
     )
 
     $compName  = (Get-ComputerInfo -Property CsName).CsName
-    $timestamp = Get-Date -UFormat "%Y%m%d-%H%M%S"
+    $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 
     # Ensure log directory exists
     if (-not (Test-Path $LogDir)) {
