@@ -14,10 +14,39 @@ zoxide init --cmd z powershell | Out-String | Invoke-Expression
 $sw.Stop()
 $script:ProfileStartupTimings['zoxide'] = $sw.Elapsed.TotalMilliseconds
 
-$sw.Restart()
-Import-Module -Name Terminal-Icons
-$sw.Stop()
-$script:ProfileStartupTimings['Terminal-Icons'] = $sw.Elapsed.TotalMilliseconds
+# Cleanup #8: Terminal-Icons is intentionally not imported during startup.
+# It costs hundreds of milliseconds on this system and is mainly cosmetic.
+$script:ProfileStartupTimings['Terminal-Icons (startup)'] = 0.0
+
+function Enable-TerminalIcons {
+    [CmdletBinding()]
+    param()
+
+    if (Get-Module -Name Terminal-Icons) {
+        Write-Verbose 'Terminal-Icons is already loaded.'
+        return
+    }
+
+    $available = Get-Module -ListAvailable -Name Terminal-Icons | Select-Object -First 1
+    if (-not $available) {
+        Write-Warning 'Terminal-Icons is not installed.'
+        return
+    }
+
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        Import-Module -Name Terminal-Icons -ErrorAction Stop
+    }
+    catch {
+        Write-Error "Unable to load Terminal-Icons: $($_.Exception.Message)"
+        return
+    }
+    finally {
+        $timer.Stop()
+    }
+
+    Write-Host ("Terminal-Icons loaded in {0:N1} ms." -f $timer.Elapsed.TotalMilliseconds) -ForegroundColor DarkGray
+}
 
 Write-Host "Use 'Show-Help' to list all available functions" -ForegroundColor Yellow
 
@@ -1255,6 +1284,16 @@ function Measure-ProfileStartup {
 # Chocolatey's helper module mainly provides shell integration such as helper
 # functions and tab completion. Loading it on every PowerShell launch is optional,
 # so cleanup #6 makes it explicit/lazy instead of paying that startup cost always.
+function Disable-TerminalIcons {
+    [CmdletBinding()]
+    param()
+
+    if (Get-Module -Name Terminal-Icons) {
+        Remove-Module -Name Terminal-Icons
+        Write-Host 'Terminal-Icons unloaded.' -ForegroundColor DarkGray
+    }
+}
+
 function Enable-ChocolateyProfile {
     [CmdletBinding()]
     param()
