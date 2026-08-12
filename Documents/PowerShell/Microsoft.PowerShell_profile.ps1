@@ -35,6 +35,7 @@ Set-PSReadLineKeyHandler -Chord 'Ctrl+y' -Function Redo
 
 # Functions
 # Cleanup #5: conservative PowerShell 7 modernization (2026-08-12).
+# Cleanup #6: startup performance cleanup (2026-08-12).
 function Update-Profile {
     #Invoke-WebRequest -Uri https://github.com/ChrisTitusTech/powershell-profile/raw/main/Microsoft.PowerShell_profile.ps1 -OutFile $Profile
     Write-Host "NOT Updated PowerShell Profile" -ForegroundColor Green
@@ -541,13 +542,9 @@ function myfunctions {
 
 function bg() {Start-Process -NoNewWindow @args}
 
-if ($host.Name -eq 'ConsoleHost')
-{
-    Import-Module PSReadLine
-    Import-Module posh-git
-    Import-Module oh-my-posh
-    #Set-Theme agnoster
-}
+# PSReadLine is already loaded/configured above, and Oh My Posh is initialized
+# at profile startup. Re-importing PSReadLine/posh-git/oh-my-posh here added
+# startup work without providing anything this profile currently depends on.
 
 # F1 for help on the command line - naturally
 Set-PSReadLineKeyHandler -Key F1 `
@@ -1179,10 +1176,55 @@ function U
     throw "Invalid character code $Code"
 }
 
-# Chocolatey profile
-$ChocolateyProfile = "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"
-if (Test-Path -LiteralPath $ChocolateyProfile -PathType Leaf) {
-    Import-Module -Name $ChocolateyProfile
+function Measure-ProfileStartup {
+    [CmdletBinding()]
+    param(
+        [ValidateRange(1, 20)]
+        [int]$Count = 5
+    )
+
+    $pwsh = (Get-Process -Id $PID).Path
+    $profilePath = $PROFILE
+    $samples = for ($i = 1; $i -le $Count; $i++) {
+        $elapsed = Measure-Command {
+            & $pwsh -NoLogo -NoProfile -NonInteractive -Command ". '$profilePath'" *> $null
+        }
+
+        [pscustomobject]@{
+            Run = $i
+            Milliseconds = [math]::Round($elapsed.TotalMilliseconds, 1)
+        }
+    }
+
+    $average = ($samples | Measure-Object -Property Milliseconds -Average).Average
+    $samples
+    [pscustomobject]@{
+        Run = 'Average'
+        Milliseconds = [math]::Round($average, 1)
+    }
+}
+
+# Chocolatey's helper module mainly provides shell integration such as helper
+# functions and tab completion. Loading it on every PowerShell launch is optional,
+# so cleanup #6 makes it explicit/lazy instead of paying that startup cost always.
+function Enable-ChocolateyProfile {
+    [CmdletBinding()]
+    param()
+
+    if (-not $env:ChocolateyInstall) {
+        Write-Warning 'ChocolateyInstall is not set. Chocolatey may not be installed.'
+        return
+    }
+
+    $chocolateyProfile = Join-Path $env:ChocolateyInstall 'helpers\chocolateyProfile.psm1'
+    if (-not (Test-Path -LiteralPath $chocolateyProfile -PathType Leaf)) {
+        Write-Warning "Chocolatey profile module was not found: $chocolateyProfile"
+        return
+    }
+
+    if (-not (Get-Module -Name chocolateyProfile)) {
+        Import-Module -Name $chocolateyProfile -ErrorAction Stop
+    }
 }
 
 ##function mklink { cmd /c mklink $args }
