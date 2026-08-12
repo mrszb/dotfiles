@@ -1,4 +1,4 @@
-
+﻿
 #from : https://raw.githubusercontent.com/ChrisTitusTech/powershell-profile/main/Microsoft.PowerShell_profile.ps1
 oh-my-posh init pwsh --config $Home\cobalt2.omp.json | Invoke-Expression
 zoxide init --cmd z powershell | Out-String | Invoke-Expression
@@ -141,79 +141,122 @@ Set-Alias -Name grep -Value Select-String
 
 # Help Function
 function Show-Help {
-    $title    = $PSStyle.Foreground.BrightMagenta
-    $section  = $PSStyle.Foreground.BrightBlue
-    $command  = $PSStyle.Foreground.BrightGreen
-    $desc     = $PSStyle.Foreground.BrightWhite
-    $accent   = $PSStyle.Foreground.BrightYellow
-    $dim      = $PSStyle.Foreground.BrightBlack
-    $reset    = $PSStyle.Reset
+    $title   = $PSStyle.Foreground.BrightMagenta
+    $section = $PSStyle.Foreground.BrightBlue
+    $command = $PSStyle.Foreground.BrightGreen
+    $desc    = $PSStyle.Foreground.BrightWhite
+    $accent  = $PSStyle.Foreground.BrightYellow
+    $dim     = $PSStyle.Foreground.BrightBlack
+    $warn    = $PSStyle.Foreground.BrightYellow
+    $reset   = $PSStyle.Reset
 
-    Write-Host @"
-${title}󰘳 PowerShell Profile Help${reset}
-${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}
+    $sections = [ordered]@{
+        'Profile' = @(
+            @{ Command = 'Update-Profile'; Name = 'Update-Profile'; Description = 'Profile update placeholder (currently disabled)' }
+            @{ Command = 'Show-Help';      Name = 'Show-Help';      Description = 'Show this command reference' }
+            @{ Command = 'myfunctions';    Name = 'myfunctions';    Description = 'List user-defined functions' }
+        )
 
-${section}󰊢 Update${reset}
-  ${command}Update-Profile${reset}  ${accent}→${reset} ${desc}Updates the profile from a remote repository.${reset}
+        'Git' = @(
+            @{ Command = 'g';               Name = 'g';     Description = 'Go to GitHub/projects directory' }
+            @{ Command = 'ga';              Name = 'ga';    Description = 'git add .' }
+            @{ Command = 'gcl <repo>';      Name = 'gcl';   Description = 'Clone a Git repository' }
+            @{ Command = 'gcom <message>';  Name = 'gcom';  Description = 'Add and commit changes' }
+            @{ Command = 'gp / gpush';      Name = 'gp';    Description = 'git push' }
+            @{ Command = 'gpull';           Name = 'gpull'; Description = 'git pull' }
+            @{ Command = 'gs';              Name = 'gs';    Description = 'git status' }
+            @{ Command = 'lazyg <message>'; Name = 'lazyg'; Description = 'Add, commit, and push changes' }
+        )
 
-${section}󰊢 Git Shortcuts${reset}
-${dim}────────────────────────────────────────────────────${reset}
-  ${command}g${reset}                  ${accent}→${reset} ${desc}Changes to the GitHub directory${reset}
-  ${command}ga${reset}                 ${accent}→${reset} ${desc}git add .${reset}
-  ${command}gcl <repo>${reset}         ${accent}→${reset} ${desc}git clone${reset}
-  ${command}gcom <message>${reset}     ${accent}→${reset} ${desc}add + commit${reset}
-  ${command}gp / gpush${reset}         ${accent}→${reset} ${desc}git push${reset}
-  ${command}gpull${reset}              ${accent}→${reset} ${desc}git pull${reset}
-  ${command}gs${reset}                 ${accent}→${reset} ${desc}git status${reset}
-  ${command}lazyg <message>${reset}    ${accent}→${reset} ${desc}add + commit + push${reset}
+        'Files & Directories' = @(
+            @{ Command = 'docs';                        Name = 'docs';   Description = 'Go to Documents folder' }
+            @{ Command = 'cws';                         Name = 'cws';    Description = 'Go to projects folder' }
+            @{ Command = 'ff <name>';                   Name = 'ff';     Description = 'Find files recursively' }
+            @{ Command = 'grep <pattern> [path]';       Name = 'grep';   Description = 'Search text with Select-String' }
+            @{ Command = 'head <file>';                 Name = 'head';   Description = 'Show first 10 lines' }
+            @{ Command = 'la';                          Name = 'la';     Description = 'List files' }
+            @{ Command = 'll';                          Name = 'll';     Description = 'List files including hidden items' }
+            @{ Command = 'mkcd <dir>';                  Name = 'mkcd';   Description = 'Create and enter directory' }
+            @{ Command = 'sed <file> <find> <replace>'; Name = 'sed';    Description = 'Replace text in a file' }
+            @{ Command = 'touch <file>';                Name = 'touch';  Description = 'Create file or update timestamp' }
+            @{ Command = 'trash <path>';                Name = 'trash';  Description = 'Move item to Recycle Bin' }
+            @{ Command = 'unzip <file>';                Name = 'unzip';  Description = 'Extract ZIP archive' }
+            @{ Command = 'which <name>';                Name = 'which';  Description = 'Locate a command' }
+        )
 
-${section}󰘴 System Shortcuts${reset}
-${dim}────────────────────────────────────────────────────${reset}
-  ${command}docs${reset}               ${accent}→${reset} ${desc}Documents folder${reset}
-  ${command}ff <name>${reset}          ${accent}→${reset} ${desc}Search files${reset}
-    ${command}grep <pattern> [path]${reset} ${accent}→${reset} ${desc}Search text${reset}
-  ${command}head <file>${reset}        ${accent}→${reset} ${desc}First lines${reset}
-    ${command}k9 <name>${reset}          ${accent}→${reset} ${desc}Kill process by name${reset}
-  ${command}ll${reset}                 ${accent}→${reset} ${desc}List files${reset}
-  ${command}mkcd <dir>${reset}         ${accent}→${reset} ${desc}Create + enter dir${reset}
-    ${command}pgrep <name>${reset}       ${accent}→${reset} ${desc}Find process by name${reset}
-    ${command}pkill <name>${reset}       ${accent}→${reset} ${desc}Stop process by name${reset}
-  ${command}sed <file> <find> <replace>${reset} ${accent}→${reset} ${desc}Replace text${reset}
-  ${command}touch <file>${reset}       ${accent}→${reset} ${desc}Create file${reset}
-  ${command}unzip <file>${reset}       ${accent}→${reset} ${desc}Extract zip${reset}
-  ${command}uptime${reset}             ${accent}→${reset} ${desc}System uptime${reset}
-  ${command}which <name>${reset}       ${accent}→${reset} ${desc}Locate command${reset}
-  ${command}winutil${reset}            ${accent}→${reset} ${desc}Run WinUtil${reset}
-  ${command}winutildev${reset}         ${accent}→${reset} ${desc}Run WinUtil Dev${reset}
+        'Processes & System' = @(
+            @{ Command = 'admin [command]'; Name = 'admin';      Description = 'Open elevated PowerShell' }
+            @{ Command = 'Get-PubIP';       Name = 'Get-PubIP';  Description = 'Show public IP address' }
+            @{ Command = 'k9 <name>';       Name = 'k9';         Description = 'Kill process by name' }
+            @{ Command = 'pgrep <name>';    Name = 'pgrep';      Description = 'Find process by name' }
+            @{ Command = 'pkill <name>';    Name = 'pkill';      Description = 'Stop process by name' }
+            @{ Command = 'uptime';          Name = 'uptime';     Description = 'Show system uptime' }
+            @{ Command = 'winutil';         Name = 'winutil';    Description = 'Launch WinUtil' }
+            @{ Command = 'winutildev';      Name = 'winutildev'; Description = 'Launch WinUtil Dev' }
+        )
 
-${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}
+        'Development' = @(
+            @{ Command = 'Add-AppPath <app>'; Name = 'Add-AppPath'; Description = 'Add a development tool to PATH' }
+            @{ Command = 'jupytercode';       Name = 'jupytercode'; Description = 'Open Jupyter code environment' }
+            @{ Command = 'uvsync';            Name = 'uvsync';      Description = 'Sync Python environment with uv' }
+            @{ Command = 'vsdev';             Name = 'vsdev';       Description = 'Load Visual Studio developer shell' }
+            @{ Command = 'Activate-Cuda128';  Name = 'Activate-Cuda128'; Description = 'Activate CUDA 12.8 environment' }
+            @{ Command = 'Use-CUDA125';       Name = 'Use-CUDA125'; Description = 'Activate CUDA 12.5 environment' }
+            @{ Command = 'Use-CUDA131';       Name = 'Use-CUDA131'; Description = 'Activate CUDA 13.1 environment' }
+        )
 
-${section}󰘴 User Commands${reset}
-${dim}────────────────────────────────────────────────────${reset}
-    ${command}Activate-Cuda128${reset}          ${accent}→${reset} ${desc}Documents folder${reset}
-    ${command}Use-Cuda131${reset}               ${accent}→${reset} ${desc}Documents folder${reset}
-    ${command}Share-RTLSDR${reset}              ${accent}→${reset} ${desc}Search files${reset}
-    ${command}uvsync${reset}          ${accent}→${reset} ${desc}Search files${reset}
-  ${command}vsdev${reset}          ${accent}→${reset} ${desc}Search files${reset}
-  ${command}Add-AppPath${reset}          ${accent}→${reset} ${desc}Search files${reset}
-  
-${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}
+        'Network & Remote' = @(
+            @{ Command = 'ssh-copy-id <host>'; Name = 'ssh-copy-id';  Description = 'Install SSH public key on remote host' }
+            @{ Command = 'wake <mac>';         Name = 'wake';         Description = 'Send Wake-on-LAN packet' }
+            @{ Command = 'wake_on_lan <mac>';  Name = 'wake_on_lan';  Description = 'Send Wake-on-LAN packet' }
+            @{ Command = 'Share-RTLSDR';       Name = 'Share-RTLSDR'; Description = 'Share RTL-SDR device' }
+        )
 
-${section}󰘴 User Commands${reset}
-${dim}────────────────────────────────────────────────────${reset}
-     ${command}Get-PiNasPhoto${reset}            ${accent}→${reset} ${desc}Documents folder${reset}
-    ${command}Snap-PiNasPhoto${reset}          ${accent}→${reset} ${desc}Search files${reset}
-    ${command}Cut-Audio${reset}               ${accent}→${reset} ${desc}Documents folder${reset}
+        'Personal Tools' = @(
+            @{ Command = 'Backup-Projects';  Name = 'Backup-Projects';  Description = 'Back up projects' }
+            @{ Command = 'Cut-Audio';        Name = 'Cut-Audio';        Description = 'Cut an audio file' }
+            @{ Command = 'Get-PiNasPhoto';   Name = 'Get-PiNasPhoto';   Description = 'Get photo from Pi/NAS' }
+            @{ Command = 'openvc [type]';    Name = 'openvc';           Description = 'Mount a configured VeraCrypt container' }
+            @{ Command = 'Snap-PiNasPhoto';  Name = 'Snap-PiNasPhoto';  Description = 'Capture photo to Pi/NAS' }
+            @{ Command = 'Start-MiniVNA';    Name = 'Start-MiniVNA';    Description = 'Start MiniVNA software' }
+            @{ Command = 'System-Inventory'; Name = 'System-Inventory'; Description = 'Collect system inventory' }
+        )
+    }
 
-    ${command}System-Inventory${reset}               ${accent}→${reset} ${desc}Documents folder${reset}
-    ${command}wake${reset}          ${accent}→${reset} ${desc}Search files${reset}
-    ${command}Backup-Projects${reset}          ${accent}→${reset} ${desc}Search files${reset}
-    ${command}Start-MiniVNA${reset}          ${accent}→${reset} ${desc}Search files${reset}
-    ${command}openvc${reset}          ${accent}→${reset} ${desc}Search files${reset}
+    Write-Host
+    Write-Host "${title}󰘳 PowerShell Profile Help${reset}"
+    Write-Host "${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
 
-${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}
+    foreach ($sectionName in $sections.Keys) {
+        Write-Host
+        Write-Host "${section}󰊢 $sectionName${reset}"
 
-"@
+        $items = $sections[$sectionName]
+        $width = (($items | ForEach-Object { $_.Command.Length }) | Measure-Object -Maximum).Maximum + 2
+
+        foreach ($item in $items) {
+            $exists = $null -ne (Get-Command -Name $item.Name -ErrorAction SilentlyContinue)
+            $padded = $item.Command.PadRight($width)
+
+            if ($exists) {
+                Write-Host ("  {0}{1}{2} {3}→{4} {5}{6}{7}" -f
+                    $command, $padded, $reset,
+                    $accent, $reset,
+                    $desc, $item.Description, $reset)
+            }
+            else {
+                Write-Host ("  {0}{1}{2} {3}⚠{4} {5}{6} (not loaded){7}" -f
+                    $dim, $padded, $reset,
+                    $warn, $reset,
+                    $dim, $item.Description, $reset)
+            }
+        }
+    }
+
+    Write-Host
+    Write-Host "${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}"
+    Write-Host "${dim}Commands marked ⚠ are not currently loaded.${reset}"
+    Write-Host
 }
 
 
@@ -245,11 +288,6 @@ function cd....  { Set-Location ..\..\.. }
 function md5     { Get-FileHash -Algorithm MD5 $args }
 function sha1    { Get-FileHash -Algorithm SHA1 $args }
 function sha256  { Get-FileHash -Algorithm SHA256 $args }
-
-function admin {
-    $argList = if ($args.Count -gt 0) { "& '" + $args + "'" } else { "" }
-    Start-Process "$psHome\powershell.exe" -Verb runAs -ArgumentList $argList
-}
 
 # ░░ WAKE-ON-LAN
 function wake_on_lan([string]$mac) {
@@ -341,34 +379,6 @@ function admin {
     } else {
         Start-Process $exe -Verb RunAs
     }
-}
-
-
-function uptime {
-    #Windows Powershell  
-    <#  
-    Get-WmiObject win32_operatingsystem | Select-Object csname, @{
-        LABEL      = 'LastBootUpTime';
-        EXPRESSION = { $_.ConverttoDateTime($_.lastbootuptime) }
-    }
-    #>
-
-    #Powershell Core / Powershell 7+ (Uncomment the below section and comment out the above portion)
-
-    
-        $bootUpTime = Get-WmiObject win32_operatingsystem | Select-Object lastbootuptime
-        $plusMinus = $bootUpTime.lastbootuptime.SubString(21,1)
-        $plusMinusMinutes = $bootUpTime.lastbootuptime.SubString(22, 3)
-        $hourOffset = [int]$plusMinusMinutes/60
-        $minuteOffset = 00
-        if ($hourOffset -contains '.') { $minuteOffset = [int](60*[decimal]('.' + $hourOffset.ToString().Split('.')[1]))}       
-          if ([int]$hourOffset -lt 10 ) { $hourOffset = "0" + $hourOffset + $minuteOffset.ToString().PadLeft(2,'0') } else { $hourOffset = $hourOffset + $minuteOffset.ToString().PadLeft(2,'0') }
-        $leftSplit = $bootUpTime.lastbootuptime.Split($plusMinus)[0]
-        $upSince = [datetime]::ParseExact(($leftSplit + $plusMinus + $hourOffset), 'yyyyMMddHHmmss.ffffffzzz', $null)
-        Get-WmiObject win32_operatingsystem | Select-Object @{LABEL='Machine Name'; EXPRESSION={$_.csname}}, @{LABEL='Last Boot Up Time'; EXPRESSION={$upsince}}
-    
-    #Works for Both (Just outputs the DateTime instead of that and the machine name)
-    # net statistics workstation | Select-String "since" | foreach-object {$_.ToString().Replace('Statistics since ', '')}
 }
 
 
@@ -598,14 +608,16 @@ Devenv proj.sln /Build "Release|x86"
 
     if ($appendpath)
     {
-        $Env:Path += ";"
-        $Env:Path += $appendpath
+        if (-not (($Env:Path -split ';') -contains $appendpath)) {
+            $Env:Path = $Env:Path.TrimEnd(';') + ';' + $appendpath
+        }
         $Env:Path
     }
     if ($prependpath)
     {
-        $Env:Path = $prependpath
-        $Env:Path += ";"
+        if (-not (($Env:Path -split ';') -contains $prependpath)) {
+            $Env:Path = $prependpath.TrimEnd('\') + ';' + $Env:Path.TrimStart(';')
+        }
         $Env:Path
     }
 }
