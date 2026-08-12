@@ -1,4 +1,4 @@
-﻿
+
 #from : https://raw.githubusercontent.com/ChrisTitusTech/powershell-profile/main/Microsoft.PowerShell_profile.ps1
 oh-my-posh init pwsh --config $Home\cobalt2.omp.json | Invoke-Expression
 zoxide init --cmd z powershell | Out-String | Invoke-Expression
@@ -94,12 +94,77 @@ function uptime {
     (Get-Date) - (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime | Select-Object Days, Hours, Minutes, Seconds
 }
 
+function Invoke-TrustedRemotePowerShellScript {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [uri]$Uri,
+
+        [Parameter()]
+        [string[]]$AllowedHosts = @(
+            'christitus.com',
+            'github.com',
+            'objects.githubusercontent.com',
+            'release-assets.githubusercontent.com'
+        )
+    )
+
+    $tempFile = Join-Path ([System.IO.Path]::GetTempPath()) ("remote-script-{0}.ps1" -f [guid]::NewGuid())
+
+    try {
+        $response = Invoke-WebRequest `
+            -Uri $Uri `
+            -OutFile $tempFile `
+            -PassThru `
+            -MaximumRedirection 10 `
+            -ErrorAction Stop
+
+        $finalUri = $response.BaseResponse.RequestMessage.RequestUri
+        if ($finalUri -and $finalUri.Host -notin $AllowedHosts) {
+            throw "Refusing to execute script redirected to untrusted host '$($finalUri.Host)'."
+        }
+
+        $downloadedFile = Get-Item -LiteralPath $tempFile -ErrorAction Stop
+        if ($downloadedFile.Length -eq 0) {
+            throw 'Downloaded script is empty.'
+        }
+
+        $tokens = $null
+        $parseErrors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile(
+            $tempFile,
+            [ref]$tokens,
+            [ref]$parseErrors
+        )
+
+        if ($parseErrors.Count -gt 0) {
+            $details = ($parseErrors | ForEach-Object Message) -join '; '
+            throw "Downloaded script failed PowerShell syntax validation: $details"
+        }
+
+        $hash = (Get-FileHash -LiteralPath $tempFile -Algorithm SHA256).Hash
+        Write-Verbose "Downloaded from: $finalUri"
+        Write-Verbose "SHA256: $hash"
+
+        # The file was fetched by this function from an allow-listed HTTPS host.
+        # Remove any Mark-of-the-Web that may have been added to the temp copy so
+        # the current RemoteSigned policy does not block execution of that copy.
+        Unblock-File -LiteralPath $tempFile -ErrorAction Stop
+
+        & $tempFile
+    }
+    finally {
+        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function winutil {
-    Invoke-RestMethod https://christitus.com/win | Invoke-Expression
+    Invoke-TrustedRemotePowerShellScript -Uri 'https://christitus.com/win'
 }
 
 function winutildev {
-    Invoke-RestMethod https://christitus.com/windev | Invoke-Expression
+    Invoke-TrustedRemotePowerShellScript -Uri 'https://christitus.com/windev'
 }
 
 # Git Shortcuts
@@ -384,8 +449,43 @@ function admin {
 
 
 
-$sysfunctions = Get-ChildItem function:
-function myfunctions {gci function: | Where-Object {$sysfunctions -notcontains $_} }
+function Get-ProfileFunction {
+    [CmdletBinding()]
+    param (
+        [string]$Path = $PROFILE
+    )
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        Write-Error "Profile not found: $Path"
+        return
+    }
+
+    $tokens = $null
+    $parseErrors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+        $Path,
+        [ref]$tokens,
+        [ref]$parseErrors
+    )
+
+    if ($parseErrors.Count -gt 0) {
+        Write-Warning "The profile contains $($parseErrors.Count) parse error(s); function discovery may be incomplete."
+    }
+
+    $functionNames = $ast.FindAll(
+        { param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] },
+        $true
+    ).Name | Sort-Object -Unique
+
+    foreach ($name in $functionNames) {
+        Get-Command -Name $name -CommandType Function -ErrorAction SilentlyContinue
+    }
+}
+
+function myfunctions {
+    Get-ProfileFunction | Sort-Object Name
+}
+
 function bg() {Start-Process -NoNewWindow @args}
 
 if ($host.Name -eq 'ConsoleHost')
