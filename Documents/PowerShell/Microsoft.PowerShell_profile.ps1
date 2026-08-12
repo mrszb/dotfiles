@@ -1,0 +1,1375 @@
+
+#from : https://raw.githubusercontent.com/ChrisTitusTech/powershell-profile/main/Microsoft.PowerShell_profile.ps1
+oh-my-posh init pwsh --config $Home\cobalt2.omp.json | Invoke-Expression
+zoxide init --cmd z powershell | Out-String | Invoke-Expression
+Import-Module -Name Terminal-Icons
+
+Write-Host "Use 'Show-Help' to list all available functions" -ForegroundColor Yellow
+
+# History & Colors
+Set-PSReadLineOption -PredictionViewStyle ListView -Colors @{
+    Command   = '#87CEEB'
+    Parameter = '#98FB98'
+    Operator  = '#FFB6C1'
+    Variable  = '#DDA0DD'
+    String    = '#FFDAB9'
+    Number    = '#B0E0E6'
+    Type      = '#F0E68C'
+    Comment   = '#D3D3D3'
+    Keyword   = '#8367c7'
+    Error     = '#FF6347'
+}
+
+#KeyBinds
+Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward
+Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward
+Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
+Set-PSReadLineKeyHandler -Chord 'Ctrl+d' -Function DeleteChar
+Set-PSReadLineKeyHandler -Chord 'Ctrl+w' -Function BackwardDeleteWord
+Set-PSReadLineKeyHandler -Chord 'Alt+d' -Function DeleteWord
+Set-PSReadLineKeyHandler -Chord 'Ctrl+LeftArrow' -Function BackwardWord
+Set-PSReadLineKeyHandler -Chord 'Ctrl+RightArrow' -Function ForwardWord
+Set-PSReadLineKeyHandler -Chord 'Ctrl+z' -Function Undo
+Set-PSReadLineKeyHandler -Chord 'Ctrl+y' -Function Redo
+
+
+# Functions
+function Update-Profile {
+    #Invoke-WebRequest -Uri https://github.com/ChrisTitusTech/powershell-profile/raw/main/Microsoft.PowerShell_profile.ps1 -OutFile $Profile
+    Write-Host "NOT Updated PowerShell Profile" -ForegroundColor Green
+}
+
+# File / Directory Utilities
+function touch ($File) {
+    if (Test-Path $File) {
+        (Get-Item $File).LastWriteTime = Get-Date
+    } else {
+        New-Item $File -ItemType File | Out-Null
+    }
+}
+
+function mkcd ($Path) {
+    New-Item -Path $Path -ItemType Directory -Force | Out-Null
+    Set-Location -Path $Path
+}
+
+function trash ($Path) {
+    if (Test-Path $Path -PathType Container) {
+        [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($Path,'OnlyErrorDialogs','SendToRecycleBin')
+    } else {
+        [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($Path,'OnlyErrorDialogs','SendToRecycleBin')
+    }
+}
+
+function ff ($Name) {
+    Get-ChildItem -Recurse -Filter $Name -File | Select-Object -ExpandProperty FullName
+}
+
+function head ($Path) {
+    Get-Content $Path -Head 10
+}
+
+function sed ($File, $Find, $Replace) {
+    (Get-Content $File).replace("$Find", $Replace) | Set-Content $file
+}
+
+function which ($Name) {
+    (Get-Command $Name).Source
+}
+
+function pgrep ($Name) {
+    Get-Process -Name $Name -ErrorAction SilentlyContinue
+}
+
+function pkill ($Name) {
+    Get-Process -Name $Name -ErrorAction SilentlyContinue | Stop-Process -Force
+}
+
+function k9 ($Name) {
+    pkill $Name
+}
+
+# System Utilities
+function uptime {
+    (Get-Date) - (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime | Select-Object Days, Hours, Minutes, Seconds
+}
+
+function winutil {
+    Invoke-RestMethod https://christitus.com/win | Invoke-Expression
+}
+
+function winutildev {
+    Invoke-RestMethod https://christitus.com/windev | Invoke-Expression
+}
+
+# Git Shortcuts
+function gs { git status }
+function ga { git add . }
+function gp { git push }
+function gpush { git push }
+function gpull { git pull }
+function gcl { git clone $args }
+function g { __zoxide_z github }
+
+function gcom {
+    git add .
+    git commit -m "$args"
+}
+
+function lazyg {
+    git add .
+    git commit -m "$args"
+    git push
+}
+
+function docs {
+    Set-Location -Path ([Environment]::GetFolderPath("MyDocuments"))
+}
+
+# Listing / Viewing
+function la {
+    Get-ChildItem | Format-Table -AutoSize
+}
+
+function ll {
+    Get-ChildItem -Force | Format-Table -AutoSize
+}
+
+# Aliases
+Set-Alias -Name unzip -Value Expand-Archive
+Set-Alias -Name grep -Value Select-String
+
+# Help Function
+function Show-Help {
+    $title    = $PSStyle.Foreground.BrightMagenta
+    $section  = $PSStyle.Foreground.BrightBlue
+    $command  = $PSStyle.Foreground.BrightGreen
+    $desc     = $PSStyle.Foreground.BrightWhite
+    $accent   = $PSStyle.Foreground.BrightYellow
+    $dim      = $PSStyle.Foreground.BrightBlack
+    $reset    = $PSStyle.Reset
+
+    Write-Host @"
+${title}󰘳 PowerShell Profile Help${reset}
+${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}
+
+${section}󰊢 Update${reset}
+  ${command}Update-Profile${reset}  ${accent}→${reset} ${desc}Updates the profile from a remote repository.${reset}
+
+${section}󰊢 Git Shortcuts${reset}
+${dim}────────────────────────────────────────────────────${reset}
+  ${command}g${reset}                  ${accent}→${reset} ${desc}Changes to the GitHub directory${reset}
+  ${command}ga${reset}                 ${accent}→${reset} ${desc}git add .${reset}
+  ${command}gcl <repo>${reset}         ${accent}→${reset} ${desc}git clone${reset}
+  ${command}gcom <message>${reset}     ${accent}→${reset} ${desc}add + commit${reset}
+  ${command}gp / gpush${reset}         ${accent}→${reset} ${desc}git push${reset}
+  ${command}gpull${reset}              ${accent}→${reset} ${desc}git pull${reset}
+  ${command}gs${reset}                 ${accent}→${reset} ${desc}git status${reset}
+  ${command}lazyg <message>${reset}    ${accent}→${reset} ${desc}add + commit + push${reset}
+
+${section}󰘴 System Shortcuts${reset}
+${dim}────────────────────────────────────────────────────${reset}
+  ${command}docs${reset}               ${accent}→${reset} ${desc}Documents folder${reset}
+  ${command}ff <name>${reset}          ${accent}→${reset} ${desc}Search files${reset}
+    ${command}grep <pattern> [path]${reset} ${accent}→${reset} ${desc}Search text${reset}
+  ${command}head <file>${reset}        ${accent}→${reset} ${desc}First lines${reset}
+    ${command}k9 <name>${reset}          ${accent}→${reset} ${desc}Kill process by name${reset}
+  ${command}ll${reset}                 ${accent}→${reset} ${desc}List files${reset}
+  ${command}mkcd <dir>${reset}         ${accent}→${reset} ${desc}Create + enter dir${reset}
+    ${command}pgrep <name>${reset}       ${accent}→${reset} ${desc}Find process by name${reset}
+    ${command}pkill <name>${reset}       ${accent}→${reset} ${desc}Stop process by name${reset}
+  ${command}sed <file> <find> <replace>${reset} ${accent}→${reset} ${desc}Replace text${reset}
+  ${command}touch <file>${reset}       ${accent}→${reset} ${desc}Create file${reset}
+  ${command}unzip <file>${reset}       ${accent}→${reset} ${desc}Extract zip${reset}
+  ${command}uptime${reset}             ${accent}→${reset} ${desc}System uptime${reset}
+  ${command}which <name>${reset}       ${accent}→${reset} ${desc}Locate command${reset}
+  ${command}winutil${reset}            ${accent}→${reset} ${desc}Run WinUtil${reset}
+  ${command}winutildev${reset}         ${accent}→${reset} ${desc}Run WinUtil Dev${reset}
+
+${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}
+
+${section}󰘴 User Commands${reset}
+${dim}────────────────────────────────────────────────────${reset}
+    ${command}Activate-Cuda128${reset}          ${accent}→${reset} ${desc}Documents folder${reset}
+    ${command}Use-Cuda131${reset}               ${accent}→${reset} ${desc}Documents folder${reset}
+    ${command}Share-RTLSDR${reset}              ${accent}→${reset} ${desc}Search files${reset}
+    ${command}uvsync${reset}          ${accent}→${reset} ${desc}Search files${reset}
+  ${command}vsdev${reset}          ${accent}→${reset} ${desc}Search files${reset}
+  ${command}Add-AppPath${reset}          ${accent}→${reset} ${desc}Search files${reset}
+  
+${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}
+
+${section}󰘴 User Commands${reset}
+${dim}────────────────────────────────────────────────────${reset}
+     ${command}Get-PiNasPhoto${reset}            ${accent}→${reset} ${desc}Documents folder${reset}
+    ${command}Snap-PiNasPhoto${reset}          ${accent}→${reset} ${desc}Search files${reset}
+    ${command}Cut-Audio${reset}               ${accent}→${reset} ${desc}Documents folder${reset}
+
+    ${command}System-Inventory${reset}               ${accent}→${reset} ${desc}Documents folder${reset}
+    ${command}wake${reset}          ${accent}→${reset} ${desc}Search files${reset}
+    ${command}Backup-Projects${reset}          ${accent}→${reset} ${desc}Search files${reset}
+    ${command}Start-MiniVNA${reset}          ${accent}→${reset} ${desc}Search files${reset}
+    ${command}openvc${reset}          ${accent}→${reset} ${desc}Search files${reset}
+
+${dim}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${reset}
+
+"@
+}
+
+
+#Set-Prompt
+#Set-Theme agnoster
+#New-Alias which get-command
+
+#$Env:Path += ";C:\New directory 1;C:\New directory 2"
+#LAST CHECK 20250520
+
+# ░░ ADMIN CHECK AND WINDOW TITLE
+$identity  = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = New-Object Security.Principal.WindowsPrincipal $identity
+$isAdmin   = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+$Host.UI.RawUI.WindowTitle = "PowerShell $($PSVersionTable.PSVersion)"
+if ($isAdmin) { $Host.UI.RawUI.WindowTitle += " [ADMIN]" }
+
+Remove-Variable identity, principal -ErrorAction SilentlyContinue
+
+# ░░ ALIASES
+Set-Alias su admin
+Set-Alias sudo admin
+Set-Alias ~ cuserprofile -Option AllScope
+
+# ░░ BASIC UTILITIES
+function cd...   { Set-Location ..\.. }
+function cd....  { Set-Location ..\..\.. }
+function md5     { Get-FileHash -Algorithm MD5 $args }
+function sha1    { Get-FileHash -Algorithm SHA1 $args }
+function sha256  { Get-FileHash -Algorithm SHA256 $args }
+
+function admin {
+    $argList = if ($args.Count -gt 0) { "& '" + $args + "'" } else { "" }
+    Start-Process "$psHome\powershell.exe" -Verb runAs -ArgumentList $argList
+}
+
+# ░░ WAKE-ON-LAN
+function wake_on_lan([string]$mac) {
+    $macBytes = $mac -split "[:-]" | ForEach-Object { [Byte] "0x$_" }
+    [Byte[]]$packet = (,0xFF * 6) + ($macBytes * 16)
+    $udp = New-Object System.Net.Sockets.UdpClient
+    $udp.Connect(([System.Net.IPAddress]::Broadcast),7)
+    $udp.Send($packet, $packet.Length)
+    $udp.Close()
+}
+
+# ░░ GET PUBLIC IP
+function Get-PubIP {
+    Invoke-RestMethod -Uri http://ifconfig.me/ip
+}
+
+# ░░ CHANGE DIRECTORY TO COMMON LOCATIONS
+function cws           { Set-Location "$env:USERPROFILE\projects" }
+function cuserprofile  { Set-Location ~ }
+
+
+<#
+# Basic usage
+ssh-copy-id -userAtMachine "user@192.168.1.10"
+
+# With a custom port
+ssh-copy-id -userAtMachine "user@192.168.1.10" -port 2222
+
+# With a custom key
+ssh-copy-id -userAtMachine "user@192.168.1.10" -keyPath "$env:USERPROFILE\.ssh\id_ed25519.pub"
+
+ssh-copy-id "user@192.168.1.10"
+#>
+
+function ssh-copy-id {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$userAtMachine,
+
+        [string]$port = 22,
+
+        [string]$keyPath = "$env:USERPROFILE\.ssh\id_rsa.pub"
+    )
+
+    if (!(Test-Path $keyPath)) {
+        Write-Error "ERROR: Public key not found at '$keyPath'"
+        return
+    }
+
+    $remoteCommand = "umask 077; test -d ~/.ssh || mkdir ~/.ssh; cat >> ~/.ssh/authorized_keys || exit 1"
+
+    Get-Content $keyPath | ssh -p $port $userAtMachine $remoteCommand
+
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "✔ Key successfully copied to $userAtMachine" -ForegroundColor Green
+    } else {
+        Write-Error "Failed to copy key to $userAtMachine (exit code $LASTEXITCODE)"
+    }
+}
+
+
+function wake_on_lan_([string]$mac)
+{
+    $Mac = $mac
+    # https://www.pdq.com/blog/wake-on-lan-wol-magic-packet-powershell/
+    Write-Host $Mac
+
+    $MacByteArray = $Mac -split "[:-]" | ForEach-Object { [Byte] "0x$_"}
+    [Byte[]] $MagicPacket = (,0xFF * 6) + ($MacByteArray  * 16)
+    $UdpClient = New-Object System.Net.Sockets.UdpClient
+    $UdpClient.Connect(([System.Net.IPAddress]::Broadcast),7)
+    $UdpClient.Send($MagicPacket,$MagicPacket.Length)
+    $UdpClient.Close()
+}
+
+
+function admin {
+    param (
+        [Parameter(ValueFromRemainingArguments = $true)]
+        [string[]]$Command
+    )
+
+    # Detect best available executable
+    $exe = if (Get-Command pwsh.exe -ErrorAction SilentlyContinue) { "pwsh.exe" } else { "powershell.exe" }
+
+    if ($Command.Count -gt 0) {
+        $cmdLine = $Command -join ' '
+        Start-Process $exe -Verb RunAs -ArgumentList "-NoExit", "-Command", $cmdLine
+    } else {
+        Start-Process $exe -Verb RunAs
+    }
+}
+
+
+function uptime {
+    #Windows Powershell  
+    <#  
+    Get-WmiObject win32_operatingsystem | Select-Object csname, @{
+        LABEL      = 'LastBootUpTime';
+        EXPRESSION = { $_.ConverttoDateTime($_.lastbootuptime) }
+    }
+    #>
+
+    #Powershell Core / Powershell 7+ (Uncomment the below section and comment out the above portion)
+
+    
+        $bootUpTime = Get-WmiObject win32_operatingsystem | Select-Object lastbootuptime
+        $plusMinus = $bootUpTime.lastbootuptime.SubString(21,1)
+        $plusMinusMinutes = $bootUpTime.lastbootuptime.SubString(22, 3)
+        $hourOffset = [int]$plusMinusMinutes/60
+        $minuteOffset = 00
+        if ($hourOffset -contains '.') { $minuteOffset = [int](60*[decimal]('.' + $hourOffset.ToString().Split('.')[1]))}       
+          if ([int]$hourOffset -lt 10 ) { $hourOffset = "0" + $hourOffset + $minuteOffset.ToString().PadLeft(2,'0') } else { $hourOffset = $hourOffset + $minuteOffset.ToString().PadLeft(2,'0') }
+        $leftSplit = $bootUpTime.lastbootuptime.Split($plusMinus)[0]
+        $upSince = [datetime]::ParseExact(($leftSplit + $plusMinus + $hourOffset), 'yyyyMMddHHmmss.ffffffzzz', $null)
+        Get-WmiObject win32_operatingsystem | Select-Object @{LABEL='Machine Name'; EXPRESSION={$_.csname}}, @{LABEL='Last Boot Up Time'; EXPRESSION={$upsince}}
+    
+    #Works for Both (Just outputs the DateTime instead of that and the machine name)
+    # net statistics workstation | Select-String "since" | foreach-object {$_.ToString().Replace('Statistics since ', '')}
+}
+
+
+
+
+$sysfunctions = Get-ChildItem function:
+function myfunctions {gci function: | Where-Object {$sysfunctions -notcontains $_} }
+function bg() {Start-Process -NoNewWindow @args}
+
+if ($host.Name -eq 'ConsoleHost')
+{
+    Import-Module PSReadLine
+    Import-Module posh-git
+    Import-Module oh-my-posh
+    #Set-Theme agnoster
+}
+
+# F1 for help on the command line - naturally
+Set-PSReadLineKeyHandler -Key F1 `
+                         -BriefDescription CommandHelp `
+                         -LongDescription "Open the help window for the current command" `
+                         -ScriptBlock {
+    param($key, $arg)
+
+    $ast = $null
+    $tokens = $null
+    $errors = $null
+    $cursor = $null
+    [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$ast, [ref]$tokens, [ref]$errors, [ref]$cursor)
+
+    $commandAst = $ast.FindAll( {
+        $node = $args[0]
+        $node -is [CommandAst] -and
+            $node.Extent.StartOffset -le $cursor -and
+            $node.Extent.EndOffset -ge $cursor
+        }, $true) | Select-Object -Last 1
+
+    if ($commandAst -ne $null)
+    {
+        $commandName = $commandAst.GetCommandName()
+        if ($commandName -ne $null)
+        {
+            $command = $ExecutionContext.InvokeCommand.GetCommand($commandName, 'All')
+            if ($command -is [AliasInfo])
+            {
+                $commandName = $command.ResolvedCommandName
+            }
+
+            if ($commandName -ne $null)
+            {
+                Get-Help $commandName -ShowWindow
+            }
+        }
+    }
+}
+
+function Get-DropboxPath {
+    try {
+        $infoPath = Join-Path $env:LOCALAPPDATA 'Dropbox\info.json'
+
+        if (-not (Test-Path $infoPath)) {
+            throw "Dropbox info file not found at $infoPath"
+        }
+
+        $info = Get-Content $infoPath -Raw | ConvertFrom-Json
+
+        # Try personal first, fallback to business if available
+        $dropboxPath = $info.personal.path
+        if (-not $dropboxPath -and $info.business) {
+            $dropboxPath = $info.business.path
+        }
+
+        if (-not $dropboxPath) {
+            throw "No Dropbox path found in info.json"
+        }
+
+        return $dropboxPath
+    }
+    catch {
+        Write-Warning "❌ Failed to get Dropbox path: $_"
+        return $null
+    }
+}
+
+
+function jupytercode
+{
+    param
+    (
+        [String] $action
+    )
+
+    $pathCode = Get-DropboxPath | Join-Path -ChildPath 'jupyter_code'
+    Write-Host $pathCode
+
+    if (Test-Path -Path $pathCode) {
+        Push-Location -Path $pathCode
+
+        Switch ($action)
+        {
+            'go' {Write-Host 'hey'}
+        
+            default {poetry run jupyter notebook}
+        }
+        Pop-Location
+    }
+}
+
+function openvc {
+    param (
+        [string]$container_type
+    )
+
+    # Prompt if not specified
+    if (-not $container_type) {
+        $container_type = Read-Host 'What? (photo/doc/scanner/stmts/fxres/oldphoto/newphoto/deepmail/mail)'
+    }
+
+    $compName = (Get-ComputerInfo -Property CsName).CsName
+    $pathData = "$env:USERPROFILE\data\containers"
+    $new_drive = 'X'
+    $new_label = 'ccrypt'
+    $VERACRYPT = "C:\Program Files\VeraCrypt\VeraCrypt.exe"
+    $ContainerPath = $null
+    $read_only = $null
+
+    # Container routing logic
+    if ($compName -in @("MAMUSKA", "MASINA", "LG17", "LGPRO")) {
+        switch ($container_type.ToLower()) {
+            'docold'    { $ContainerPath = "$pathData\doc_20190925.vc";             $new_drive = 'L'; $new_label = 'vc_docold' }
+            'doc'       { $ContainerPath = "$pathData\doc_20220708.vc";             $new_drive = 'K'; $new_label = 'vc_doc' }
+            'scanner'   { $ContainerPath = "$pathData\scanner_20251119.vc";         $new_drive = 'S'; $new_label = 'vc_scanner' }
+            'stmts'     { $ContainerPath = "$pathData\fx\fx_stmt_20220513.vc";      $new_drive = 'U'; $new_label = 'vc_stmts' }
+            'fxres'     { $ContainerPath = "$pathData\fx\fx_claim_results_20220612.vc"; $new_drive = 'V'; $new_label = 'vc_fxres' }
+            'oldphoto'  { $ContainerPath = "D:\backup20200223\vc_photo.vc";         $new_drive = 'O'; $new_label = 'vc_oldphoto' }
+            'newphoto'  { $ContainerPath = "D:\backup20230606\newphoto_20230606.vc";$new_drive = 'P'; $new_label = 'vc_newphoto' }
+            'deepmail'  { $ContainerPath = "$pathData\deepmail_20230606.vc";        $new_drive = 'Q'; $new_label = 'vc_deepmail' }
+            'mail'      { $ContainerPath = "$pathData\mailbox_20260706.vc";         $new_drive = 'M'; $new_label = 'vc_mail0706' }
+        }
+    }
+
+    # Override for MAMUSKA-only case (redundant mapping)
+    if ($compName -eq "MAMUSKA" -and $container_type -eq "deepmail") {
+        $ContainerPath = "G:\data\deepmail_20230606.vc"
+        $new_drive = 'Q'
+        $new_label = 'vc_deepmail'
+    }
+
+    # Read-only mount unless it's mail or scanner
+    if ($container_type -notin @('mail', 'scanner')) {
+        $read_only = @('/mountoption', 'ro')
+    }
+
+    # Validate path
+    if (-not (Test-Path $ContainerPath)) {
+        Write-Warning "❌ Container path not found: $ContainerPath"
+        return
+    }
+
+    Write-Host "🔐 Mounting VeraCrypt container..." -ForegroundColor Cyan
+    Write-Host "📦 $ContainerPath => Drive $new_drive, Label: $new_label" -ForegroundColor Yellow
+    if ($read_only) {
+        Write-Host "🔒 Mounting in read-only mode"
+    }
+
+    # Execute VeraCrypt
+    & $VERACRYPT /v $ContainerPath /l $new_drive /e /b $read_only /mountoption label=$new_label /quit /auto
+}
+
+
+function Add-AppPath
+{
+    param
+    (
+        [String] $app
+    )
+
+    $prependpath = ''
+    $appendpath  = ''
+
+    switch ( $app )
+    {
+        'localpy' { $appendpath = "C:\Users\mszab\AppData\Roaming\Python\Python38\Scripts"}
+        'sdcc' { $appendpath = "C:\tools\sdcc\bin"}
+        # 'avr' { $appendpath = "C:\Program Files (x86)\Arduino\hardware\tools\avr\bin"}
+        'keil' { $appendpath = "C:\tools\Keil_v5\C51\BIN"}
+        'fasm' { $appendpath = "C:\tools\fasmw17323"}
+        'nasm' { $appendpath = "C:\Program Files\NASM"}
+        'qemu' { $appendpath = "C:\Program Files\qemu"}
+        'msys2' { $appendpath = "C:\tools\msys64"}
+
+
+
+<# 
+'msvc' {
+    Enter-VisualStudioShell amd64 -host_arch amd64
+
+    Write-Host -ForegroundColor Green @"
+USAGE
+cl /EHsc file1.cpp file2.cpp file3.cpp /link /out:program1.exe
+MSBuild MyApp.sln /t:Rebuild /p:Configuration=Release
+Devenv proj.sln /Build "Release|x64"
+"@
+}
+
+'msvc32' {
+    Enter-VisualStudioShell x86
+
+    Write-Host -ForegroundColor Green @"
+USAGE
+cl /EHsc file1.cpp file2.cpp file3.cpp /link /out:program1.exe
+MSBuild MyApp.sln /t:Rebuild /p:Configuration=Release
+Devenv proj.sln /Build "Release|x86"
+"@
+}
+#>
+        'cmake' { $appendpath = "C:\Program Files\CMake\bin"}
+        'conan' { $appendpath = "C:\Program Files\Conan\conan" }
+        'java' { $prependpath = "C:\Program Files\OpenJDK\jdk-15.0.2\bin\"}
+        'jdk' { $prependpath = "C:\tools\jdk-21.0.1\bin"}
+
+         'w64devkit' { $prependpath = "C:\tools\w64devkit\bin"}
+         'avrdevkit' { $prependpath = "C:\tools\avr-gcc-12.1.0-x64-windows\bin"}
+
+        default { Write-Host 'Unknown app' $app}
+    }
+
+    if ($appendpath)
+    {
+        $Env:Path += ";"
+        $Env:Path += $appendpath
+        $Env:Path
+    }
+    if ($prependpath)
+    {
+        $Env:Path = $prependpath
+        $Env:Path += ";"
+        $Env:Path
+    }
+}
+
+function vsdev {
+    & "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+}
+
+function chromeq
+{
+	. "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" --profile-directory="ProfileQ"
+}
+# Minecraft S functions
+
+function Start-MinecraftServer {
+    $javaPath   = "C:\tools\jdk-21.0.7+6\bin\java.exe"
+    $serverDir  = "C:\tools\minecraft"
+    $serverJar  = "server.jar"
+
+    if (-not (Test-Path $javaPath)) {
+        Write-Error "❌ Java not found at $javaPath"
+        return
+    }
+
+    if (-not (Test-Path (Join-Path $serverDir $serverJar))) {
+        Write-Error "❌ Server JAR not found in $serverDir"
+        return
+    }
+
+    Start-Process -FilePath $javaPath `
+        -ArgumentList '-jar', $serverJar, 'nogui' `
+        -WorkingDirectory $serverDir `
+        -WindowStyle Normal
+
+    Write-Host "🚀 Minecraft S started in background." -ForegroundColor Green
+}
+
+function Stop-MinecraftServer {
+    $mcProcesses = Get-CimInstance Win32_Process |
+        Where-Object { $_.Name -eq 'java.exe' -and $_.CommandLine -like '*server.jar*' }
+
+    if (-not $mcProcesses) {
+        Write-Warning "⚠ Minecraft Server not found in java processes."
+        return
+    }
+
+    foreach ($proc in $mcProcesses) {
+        Write-Host "🛑 Found Minecraft S process: PID $($proc.ProcessId)"
+        $confirm = Read-Host "Stop this process? (y/n)"
+        if ($confirm -eq 'y') {
+            Stop-Process -Id $proc.ProcessId -Force
+            Write-Host "✅ Minecraft Server stopped." -ForegroundColor Green
+        } else {
+            Write-Host "❎ Skipped stopping process $($proc.ProcessId)."
+        }
+    }
+}
+
+function Backup-MinecraftWorld {
+    $timestamp = Get-Date -UFormat "%Y%m%d-%H%M%S"
+    $worldDir = "C:\tools\minecraft\world"
+    $backupZip = "C:\tools\minecraft\backups\world-$timestamp.zip"
+
+    if (-not (Test-Path $worldDir)) {
+        Write-Warning "World folder not found."
+        return
+    }
+
+    if (-not (Test-Path (Split-Path $backupZip))) {
+        New-Item -ItemType Directory -Path (Split-Path $backupZip) -Force | Out-Null
+    }
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($worldDir, $backupZip)
+
+    Write-Host "📦 Backup complete: $backupZip" -ForegroundColor Green
+}
+function Send-RconCommand {
+    param (
+        [string]$Server = "localhost",
+        [int]$Port = 25575,
+        [string]$Password,
+        [string]$Command = "list"
+    )
+
+    # -- Internal helper: Write RCON packet
+    function Write-Packet {
+        param ($stream, [int]$id, [int]$type, [string]$body)
+
+        $bodyBytes = [System.Text.Encoding]::ASCII.GetBytes($body)
+        $packetLength = $bodyBytes.Length + 10  # ID + Type + 2 null bytes
+
+        $writer = New-Object System.IO.BinaryWriter $stream
+        $writer.Write([int]$packetLength)
+        $writer.Write([int]$id)
+        $writer.Write([int]$type)
+        $writer.Write($bodyBytes)
+        $writer.Write([byte]0)  # null terminator
+        $writer.Write([byte]0)  # second null
+        $writer.Flush()
+    }
+
+    # -- Internal helper: Read RCON packet
+    function Read-Packet {
+        param ($stream)
+
+        $reader = New-Object System.IO.BinaryReader $stream
+        $length = $reader.ReadInt32()
+        $id     = $reader.ReadInt32()
+        $type   = $reader.ReadInt32()
+        $body   = [System.Text.Encoding]::ASCII.GetString($reader.ReadBytes($length - 8)).TrimEnd([char]0)
+
+        return [PSCustomObject]@{
+            Id   = $id
+            Type = $type
+            Body = $body
+        }
+    }
+
+    try {
+        $client = New-Object System.Net.Sockets.TcpClient
+        $client.Connect($Server, $Port)
+        $stream = $client.GetStream()
+    } catch {
+        Write-Error "❌ Could not connect to ${Server}:${Port}"
+        return
+    }
+
+    if (-not $stream.CanWrite) {
+        Write-Error "❌ TCP stream not writable — server likely closed the connection. Possible causes: bad password, RCON not enabled, or early timeout."
+        $client.Close()
+        return
+    }
+
+    # Authenticate (type 3)
+    Write-Packet -stream $stream -id 1 -type 3 -body $Password
+    $authResponse = Read-Packet -stream $stream
+    Write-Host "🧪 Auth response ID: $($authResponse.Id), Body: '$($authResponse.Body)'" -ForegroundColor Yellow
+
+
+    if ($authResponse.Id -eq -1) {
+        Write-Error "❌ RCON authentication failed (invalid password or config)."
+        $stream.Close()
+        $client.Close()
+        return
+    }
+
+    # Send actual command (type 2)
+    Write-Packet -stream $stream -id 2 -type 2 -body $Command
+    $cmdResponse = Read-Packet -stream $stream
+
+    $stream.Close()
+    $client.Close()
+
+    if ($cmdResponse.Body) {
+        Write-Host "📦 RCON response: $($cmdResponse.Body)" -ForegroundColor Green
+    } else {
+        Write-Warning "⚠ No response received from Server."
+    }
+}
+
+
+function Stop-MinecraftSoft {
+    Send-RconCommand -Password "Steve" -Command "stop"
+}
+
+function Minecraft-Console {
+    param (
+        [string]$Command = "list"
+    )
+    Send-RconCommand -Password "Steve" -Command $Command
+}
+
+function Invoke-MCRcon {
+     [CmdletBinding()]
+    param (
+        [string]$Command,
+        [string]$EnvPath = $(if (Test-Path "$PSScriptRoot\.env") { "$PSScriptRoot\.env" } else { ".env" }),
+        [int]$Retries = 3,
+        [int]$DelaySeconds = 2
+    )
+
+    # -- Load env file if exists
+    if (Test-Path $EnvPath) {
+        Get-Content $EnvPath | ForEach-Object {
+            if ($_ -match '^\s*([^#=]+?)\s*=\s*(.+?)\s*$') {
+                $key = $matches[1].Trim()
+                $val = $matches[2].Trim()
+
+                #Write-Host "✅ Loaded: $key=$val" -ForegroundColor Green
+                Write-Debug "Loaded: $key=$val" 
+
+                if (-not (Test-Path "env:$key")) {
+                    Set-Item -Path "env:$key" -Value $val
+                }
+                #if (-not $env:$key) { $env:$key = $val }
+            }
+        }
+    }
+
+    $exe = "C:\tools\mcrcon.exe"
+    $host_ = $env:MCRCON_HOST
+    $port = $env:MCRCON_PORT
+    $pass = $env:MCRCON_PASS
+
+    if (-not (Test-Path $exe)) {
+        Write-Error "❌ mcrcon not found at $exe"
+        return
+    }
+
+    if (-not ($host_ -and $port -and $pass)) {
+        Write-Error "❌ RCON configuration missing. Set env vars or .env file."
+        return
+    }
+
+    for ($i = 1; $i -le $Retries; $i++) {
+        try {
+            $output = & $exe -H $host_  -P $port -p $pass $Command 2>&1
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "✅ RCON success: $output" -ForegroundColor Green
+                return $output
+            } else {
+                throw "Exit code ${LASTEXITCODE}: $output"
+            }
+        }
+        catch {
+            Write-Warning "Attempt $i failed: $_"
+            if ($i -lt $Retries) {
+                Start-Sleep -Seconds $DelaySeconds
+            } else {
+                Write-Error "❌ All $Retries attempts failed."
+                return
+            }
+        }
+    }
+}
+
+
+function Start-MiniVNA {
+    $javaPath   = "C:\tools\jdk-21.0.7+6\bin\java.exe"
+    $serverDir  = "C:\tools\vna\miniVNA"
+    $serverJar  = "mRS-1.1.jar.zip"
+
+    if (-not (Test-Path $javaPath)) {
+        Write-Error "❌ Java not found at $javaPath"
+        return
+    }
+
+    if (-not (Test-Path (Join-Path $serverDir $serverJar))) {
+        Write-Error "❌ Server JAR not found in $serverDir"
+        return
+    }
+
+    Start-Process -FilePath $javaPath `
+        -ArgumentList '-jar', $serverJar, 'nogui' `
+        -WorkingDirectory $serverDir `
+        -WindowStyle Normal
+
+    Write-Host "🚀 MiniVNA started in background." -ForegroundColor Green
+}
+
+function Test-Debug {
+    [CmdletBinding()]
+    param()
+
+    Write-Debug "This is a debug message"
+    Write-Output "Running normally..."
+}
+
+
+
+function wake_cubefc
+{
+    . "ssh " "pinas" "/home/pi/bin/wake cubefc"
+}
+
+function pipenvjupyter
+{
+    . "pipenv " "run" "jupyter" "lab"
+}
+
+
+function ZipFiles( $zipfilename, $sourcedir )
+{
+   Add-Type -Assembly System.IO.Compression.FileSystem
+   $compressionLevel = [System.IO.Compression.CompressionLevel]::Optimal
+   [System.IO.Compression.ZipFile]::CreateFromDirectory($sourcedir,$zipfilename, $compressionLevel, $false)
+}
+
+
+function get_backup_dir
+{
+    param
+    (
+        [String] $compname
+    )
+    [String] $backupdir =""
+
+    if ($comp_name.CsName -eq "MASINA")
+    {
+        $driveLetter = (Get-Volume -FriendlyName "diskdata").DriveLetter
+        $backupdir = $driveLetter + ":\\backup" 
+    }
+    if ($comp_name.CsName -eq "LG17")
+    {
+        $driveLetter = (Get-Volume -FriendlyName "diskdata").DriveLetter
+        $backupdir = $driveLetter + ":\\backup"
+    }
+
+    if ($comp_name.CsName -eq "MAMUSKA")
+    {
+        $driveLetter = (Get-Volume -FileSystemLabel "8t_backup").DriveLetter
+        $backupdir = $driveLetter + ":\\backup"
+        $backupdir = $env:HOMEPATH +"\data"
+    }
+
+    return $backupdir
+}
+
+function Backup-Email
+{
+    $comp_name = get-computerinfo -Property CsName
+    $dt = Get-Date -UFormat "%Y%m%d-%H%M%S"
+
+    $zipname = "email-" + $comp_name.CsName + "-" + $dt + ".zip"
+    $zippath = (get_backup_dir  $comp_name ) + "\" + $zipname
+
+
+    $DocumentsPath = [Environment]::GetFolderPath("UserProfile")
+    $maildir = "$DocumentsPath\thunderbird-portable"
+
+    Write-Host $maildir
+    if (Test-Path $maildir -PathType Container)
+    {
+        Write-Host $zippath
+        ZipFiles $zippath $maildir
+    }
+}
+
+function Backup-Projects
+{
+    $comp_name = get-computerinfo -Property CsName
+    $dt = Get-Date -UFormat "%Y%m%d-%H%M%S"
+
+    $zipname = "projects-" + $comp_name.CsName + "-" + $dt + ".zip"
+    $zippath = (get_backup_dir  $comp_name ) + "\\" + $zipname
+    Write-Host $zippath
+
+    
+    $ProjectPath = [Environment]::GetFolderPath("UserProfile") + "\projects"
+    ZipFiles $zippath $ProjectPath
+}
+
+#Import-Module PSColor
+$global:PSColor = @{
+    File = @{
+        Default    = @{ Color = 'White' }
+        Directory  = @{ Color = 'Cyan'}
+        Hidden     = @{ Color = 'DarkGray'; Pattern = '^\.' } 
+        Code       = @{ Color = 'Magenta'; Pattern = '\.(java|c|cpp|cs|js|css|html)$' }
+        Executable = @{ Color = 'Red'; Pattern = '\.(exe|bat|cmd|py|pl|ps1|psm1|vbs|rb|reg)$' }
+        Text       = @{ Color = 'Yellow'; Pattern = '\.(txt|cfg|conf|ini|csv|log|config|xml|yml|md|markdown)$' }
+        Compressed = @{ Color = 'Green'; Pattern = '\.(zip|tar|gz|rar|jar|war)$' }
+    }
+    Service = @{
+        Default = @{ Color = 'White' }
+        Running = @{ Color = 'DarkGreen' }
+        Stopped = @{ Color = 'DarkRed' }     
+    }
+    Match = @{
+        Default    = @{ Color = 'White' }
+        Path       = @{ Color = 'Cyan'}
+        LineNumber = @{ Color = 'Yellow' }
+        Line       = @{ Color = 'White' }
+    }
+	NoMatch = @{
+        Default    = @{ Color = 'White' }
+        Path       = @{ Color = 'Cyan'}
+        LineNumber = @{ Color = 'Yellow' }
+        Line       = @{ Color = 'White' }
+    }
+}
+
+#Start-SshAgent
+
+#Set-Alias ls Get-ChildItem-Color -option AllScope -Force
+#Set-Alias dir Get-ChildItem-Color -option AllScope -Force
+
+# Helper function to change directory to my development workspace
+# Change c:\ws to your usual workspace and everytime you type
+# in cws from PowerShell it will take you directly there.
+function cws { Set-Location $env:USERPROFILE\projects }
+
+# Helper function to set location to the User Profile directory
+function cuserprofile { Set-Location ~ }
+Set-Alias ~ cuserprofile -Option AllScope
+
+# Helper function to show Unicode character
+function U
+{
+    param
+    (
+        [int] $Code
+    )
+ 
+    if ((0 -le $Code) -and ($Code -le 0xFFFF))
+    {
+        return [char] $Code
+    }
+ 
+    if ((0x10000 -le $Code) -and ($Code -le 0x10FFFF))
+    {
+        return [char]::ConvertFromUtf32($Code)
+    }
+ 
+    throw "Invalid character code $Code"
+}
+
+# Chocolatey profile
+$ChocolateyProfile = "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"
+if (Test-Path($ChocolateyProfile)) {
+  Import-Module "$ChocolateyProfile"
+}
+
+##function mklink { cmd /c mklink $args }
+#function link_scanner {
+#    $ssdir = Join-Path -Path $([Environment]::GetFolderPath("MyDocuments")) -ChildPath "\ScanSnap\scan"
+#    # mklink /D $ssdir "s:\ScanSnap"}
+
+function poetryadd
+{
+    param (
+        [String]
+        $FileName
+    )
+
+    # irm $url
+    $reqtxt = Get-Content $FileName
+    foreach ($pkgLine in ($reqtxt).Trim() -split '\r?\n' -notmatch '^\s*#') {
+        # Write-Host 
+        poetry add ($pkgLine -replace '=.*')
+    }
+}
+
+
+function wake
+{
+    param (
+        [String]
+        $MachineName
+    )
+
+    $macs = @{
+
+        #MACS[cubefc]=f0:79:59:5f:c0:56
+        #MACS[masina]=60:45:CB:A1:48:58
+
+        # ASUS
+        'cube' = 'F0:2F:74:17:2A:7D';
+
+        # ASUS VI board
+        'blava' = '60:45:CB:A1:48:58';
+
+        # ASUS VII board
+        'mamuska' = '4C:ED:FB:78:D1:C8'
+
+        # ASUS VIII
+        # MACS[masina]=04:D9:F5:84:67:4F
+    }
+
+    Write-Host $MachineName $macs[$MachineName]
+    #wolcmd $macs[$MachineName] 192.168.1.101 255.255.255.0 9
+    wake_on_lan($macs[$MachineName])
+}
+
+function Clear-NotebookOutput {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [string]$Pattern,
+
+        [switch]$DryRun,
+
+        [switch]$ConfirmEach,
+
+        [string]$LogPath = "$HOME\notebook_clear_log.txt"
+    )
+
+    $notebooks = Get-ChildItem -Path . -Recurse -Filter $Pattern -File
+
+    if (-not $notebooks) {
+        Write-Host "No notebooks matched '$Pattern'." -ForegroundColor Yellow
+        return
+    }
+
+    foreach ($nb in $notebooks) {
+        $msg = "Notebook: $($nb.FullName)"
+
+        if ($DryRun) {
+            Write-Host "[DryRun] Would clear output: $msg" -ForegroundColor Gray
+            Add-Content -Path $LogPath -Value "[DryRun] $msg"
+        }
+        else {
+            $doClear = $true
+
+            if ($ConfirmEach) {
+                $confirm = Read-Host "Clear outputs in '$($nb.Name)'? (y/n)"
+                if ($confirm -ne 'y') {
+                    $doClear = $false
+                    Write-Host "Skipped: $($nb.Name)" -ForegroundColor Yellow
+                    Add-Content -Path $LogPath -Value "[Skipped] $msg"
+                }
+            }
+
+            if ($doClear) {
+                Write-Host "Clearing outputs in $($nb.FullName)" -ForegroundColor Cyan
+                $result = jupyter nbconvert --ClearOutputPreprocessor.enabled=True --inplace --to notebook $nb.FullName 2>&1
+                Add-Content -Path $LogPath -Value "[Cleared] $msg`n$result"
+            }
+        }
+    }
+}
+
+function System-Inventory {
+    param (
+        [string]$LogDir = (Join-Path (Get-DropboxPath) 'scripting\log')
+    )
+
+    $compName  = (Get-ComputerInfo -Property CsName).CsName
+    $timestamp = Get-Date -UFormat "%Y%m%d-%H%M%S"
+
+    # Ensure log directory exists
+    if (-not (Test-Path $LogDir)) {
+        New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
+    }
+
+    # ░░ Chocolatey Packages Log
+    $chocoLog = Join-Path $LogDir "choco-list-$compName-$timestamp.log"
+    if (Get-Command choco -ErrorAction SilentlyContinue) {
+        Write-Host "🧾 Logging Chocolatey packages to: $chocoLog" -ForegroundColor Cyan
+        choco list --limit-output | Out-File -Encoding UTF8 $chocoLog
+    } else {
+        Write-Warning "⚠ Chocolatey not found on this system."
+    }
+
+    # ░░ Installed Applications Log (32-bit + 64-bit)
+    $installedLog = Join-Path $LogDir "installed-list-$compName-$timestamp.log"
+    Write-Host "🧾 Logging installed applications to: $installedLog" -ForegroundColor Cyan
+
+    $uninstallKeys = @(
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+
+    $apps = Get-ItemProperty -Path $uninstallKeys -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -and $_.DisplayName.Trim() -ne '' } |
+        Select-Object DisplayName, DisplayVersion, Publisher, InstallDate |
+        Sort-Object DisplayName
+
+    if ($apps) {
+        $apps | Format-Table -AutoSize | Out-String | Out-File -Encoding UTF8 $installedLog
+    } else {
+        Write-Warning "⚠ No installed applications found."
+    }
+
+    Write-Host "✅ System inventory complete." -ForegroundColor Green
+}
+
+function uvsync {
+  param([Parameter(ValueFromRemainingArguments = $true)] $Args)
+
+  $proj   = Split-Path -Leaf (Resolve-Path .)
+  $venv   = Join-Path $env:USERPROFILE "venvs\$proj"
+  $argList = @("sync") + $Args
+
+  Start-Process -FilePath "uv" `
+    -ArgumentList $argList `
+    -NoNewWindow -Wait -WorkingDirectory (Get-Location) `
+    -Environment @{
+      "UV_PROJECT_ENVIRONMENT" = $venv
+      "PATH" = $env:PATH
+    }
+}
+
+function Use-CUDA125 {
+    $env:CUDA_PATH="C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.5"
+    $env:PATH="$env:CUDA_PATH\bin;$env:PATH"
+    nvcc --version
+}
+
+function Use-CUDA131 {
+    $env:CUDA_PATH="C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.1"
+    $env:PATH="$env:CUDA_PATH\bin;$env:PATH"
+    nvcc --version
+}
+
+function Cut-Audio {
+    <#
+    .SYNOPSIS
+        Cut a segment from an M4A (or any ffmpeg-supported) audio file.
+
+    .DESCRIPTION
+        Uses ffmpeg to extract a portion of an audio file between Start and Stop times.
+        No re-encoding is performed — the cut is fast and lossless.
+
+    .PARAMETER InputFile
+        Path to the source audio file (.m4a, .mp3, .wav, etc.)
+
+    .PARAMETER Start
+        Start time. Accepts seconds (30), MM:SS (1:30), or HH:MM:SS (0:01:30).
+
+    .PARAMETER Stop
+        Stop time. Accepts seconds (90), MM:SS (3:00), or HH:MM:SS (0:03:00).
+
+    .PARAMETER OutputFile
+        Path for the output file. Extension determines the container format.
+
+    .EXAMPLE
+        Cut-Audio -InputFile "podcast.m4a" -Start 30 -Stop 90 -OutputFile "clip.m4a"
+
+    .EXAMPLE
+        Cut-Audio -InputFile "podcast.m4a" -Start "1:30" -Stop "3:00" -OutputFile "clip.m4a"
+
+    .EXAMPLE
+        Cut-Audio -InputFile "podcast.m4a" -Start "0:01:30" -Stop "0:03:00" -OutputFile "clip.m4a"
+    #>
+
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory, Position = 0)]
+        [string] $InputFile,
+
+        [Parameter(Mandatory, Position = 1)]
+        [string] $Start,
+
+        [Parameter(Mandatory, Position = 2)]
+        [string] $Stop,
+
+        [Parameter(Mandatory, Position = 3)]
+        [string] $OutputFile
+    )
+
+    # ── Helper: parse time string → total seconds ──────────────────────────────
+    function ConvertTo-Seconds ([string]$Value) {
+        # Plain number?
+        if ($Value -match '^\d+(\.\d+)?$') { return [double]$Value }
+
+        $parts = $Value -split ':'
+        switch ($parts.Count) {
+            2 { return [double]$parts[0] * 60  + [double]$parts[1] }
+            3 { return [double]$parts[0] * 3600 + [double]$parts[1] * 60 + [double]$parts[2] }
+            default { throw "Cannot parse time: '$Value'. Use seconds, MM:SS, or HH:MM:SS." }
+        }
+    }
+
+    # ── Validate ffmpeg is available ───────────────────────────────────────────
+    if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+        Write-Error @"
+ffmpeg not found. Install it with:
+  winget install ffmpeg
+  or download from https://ffmpeg.org/download.html
+"@
+        return
+    }
+
+    # ── Parse & validate times ─────────────────────────────────────────────────
+    try {
+        $startSec = ConvertTo-Seconds $Start
+        $stopSec  = ConvertTo-Seconds $Stop
+    } catch {
+        Write-Error $_.Exception.Message
+        return
+    }
+
+    $duration = $stopSec - $startSec
+    if ($duration -le 0) {
+        Write-Error "Stop ($stopSec`s) must be greater than Start ($startSec`s)."
+        return
+    }
+
+    # ── Resolve input path ─────────────────────────────────────────────────────
+    $resolvedInput = Resolve-Path $InputFile -ErrorAction SilentlyContinue
+    if (-not $resolvedInput) {
+        Write-Error "Input file not found: '$InputFile'"
+        return
+    }
+
+    # ── Run ffmpeg ─────────────────────────────────────────────────────────────
+    Write-Host "Cutting '$InputFile'  [$Start → $Stop]  → '$OutputFile'" -ForegroundColor Cyan
+
+    $ffmpegArgs = @(
+        '-y',
+        '-i', $resolvedInput.Path,
+        '-ss', $startSec,
+        '-t',  $duration,
+        '-c',  'copy',
+        $OutputFile
+    )
+
+    & ffmpeg @ffmpegArgs 2>&1 | ForEach-Object {
+        # ffmpeg writes progress to stderr; surface errors in red
+        if ($_ -match 'error' ) { Write-Host $_ -ForegroundColor Red }
+        else                    { Write-Verbose $_ }
+    }
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "ffmpeg exited with code $LASTEXITCODE."
+    } else {
+        Write-Host "Done. Output saved to '$OutputFile'" -ForegroundColor Green
+    }
+}
+
+function Get-PiNasPhoto {
+    param(
+        [string]$FileName = "image.jpg"
+    )
+
+    scp "pinas:~/Desktop/$FileName" .
+}
+
+function Snap-PiNasPhoto {
+    param(
+        [string]$FileName = "image.jpg"
+    )
+
+    ssh pinas "rpicam-still -o ~/Desktop/image.jpg"
+}
+
+function Share-RTLSDR {
+    $device = usbipd list | Select-String "0bda:2838"
+    if (-not $device) {
+        Write-Host "Error: RTL-SDR device not found" -ForegroundColor Red
+        return
+    }
+    $busid = ($device -split '\s+')[0]
+    Write-Host "Found RTL-SDR at $busid" -ForegroundColor Cyan
+    usbipd bind --busid $busid
+    usbipd attach --wsl --busid $busid
+    Write-Host "Done — RTL-SDR attached to WSL" -ForegroundColor Green
+}
+
+function Activate-Cuda128 {
+    <#
+        Activates CUDA Toolkit 12.8 for the current session and verifies
+        that OpenCV can see the GPU. Add this to your $PROFILE.
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$CudaPath = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8"
+    )
+
+    if (-not (Test-Path $CudaPath)) {
+        Write-Error "CUDA 12.8 not found at $CudaPath"
+        return
+    }
+
+    $env:CUDA_PATH = $CudaPath
+    $env:Path = "$CudaPath\bin;$CudaPath\libnvvp;$env:Path"
+
+    Write-Host "CUDA_PATH -> $env:CUDA_PATH" -ForegroundColor Cyan
+    (nvcc --version | Select-String "release").Line.Trim()
+
+    python -c "import cv2; print('cv2', cv2.__version__, '| CUDA devices:', cv2.cuda.getCudaEnabledDeviceCount())" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Skipped cv2 check (no python on PATH or cv2 not installed here)" -ForegroundColor Yellow
+    }
+}
