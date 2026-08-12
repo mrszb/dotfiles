@@ -1,12 +1,28 @@
-
+﻿
 #from : https://raw.githubusercontent.com/ChrisTitusTech/powershell-profile/main/Microsoft.PowerShell_profile.ps1
+# Cleanup #7: component-level startup profiling (2026-08-12).
+$script:ProfileStartupTimings = [ordered]@{}
+$script:ProfileStartupTotal = [System.Diagnostics.Stopwatch]::StartNew()
+
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
 oh-my-posh init pwsh --config $Home\cobalt2.omp.json | Invoke-Expression
+$sw.Stop()
+$script:ProfileStartupTimings['Oh My Posh'] = $sw.Elapsed.TotalMilliseconds
+
+$sw.Restart()
 zoxide init --cmd z powershell | Out-String | Invoke-Expression
+$sw.Stop()
+$script:ProfileStartupTimings['zoxide'] = $sw.Elapsed.TotalMilliseconds
+
+$sw.Restart()
 Import-Module -Name Terminal-Icons
+$sw.Stop()
+$script:ProfileStartupTimings['Terminal-Icons'] = $sw.Elapsed.TotalMilliseconds
 
 Write-Host "Use 'Show-Help' to list all available functions" -ForegroundColor Yellow
 
 # History & Colors
+$sw.Restart()
 Set-PSReadLineOption -PredictionViewStyle ListView -Colors @{
     Command   = '#87CEEB'
     Parameter = '#98FB98'
@@ -31,6 +47,8 @@ Set-PSReadLineKeyHandler -Chord 'Ctrl+LeftArrow' -Function BackwardWord
 Set-PSReadLineKeyHandler -Chord 'Ctrl+RightArrow' -Function ForwardWord
 Set-PSReadLineKeyHandler -Chord 'Ctrl+z' -Function Undo
 Set-PSReadLineKeyHandler -Chord 'Ctrl+y' -Function Redo
+$sw.Stop()
+$script:ProfileStartupTimings['PSReadLine setup'] = $sw.Elapsed.TotalMilliseconds
 
 
 # Functions
@@ -1176,6 +1194,36 @@ function U
     throw "Invalid character code $Code"
 }
 
+function Get-ProfileStartupTiming {
+    [CmdletBinding()]
+    param()
+
+    if (-not $script:ProfileStartupTimings) {
+        Write-Warning 'No startup timing data is available in this session.'
+        return
+    }
+
+    $known = 0.0
+    foreach ($value in $script:ProfileStartupTimings.Values) { $known += [double]$value }
+    $total = if ($script:ProfileStartupElapsedMs) { [double]$script:ProfileStartupElapsedMs } else { $known }
+
+    foreach ($name in $script:ProfileStartupTimings.Keys) {
+        [pscustomobject]@{
+            Component    = $name
+            Milliseconds = [math]::Round([double]$script:ProfileStartupTimings[$name], 1)
+        }
+    }
+
+    [pscustomobject]@{
+        Component    = 'Other profile code'
+        Milliseconds = [math]::Round([math]::Max(0, $total - $known), 1)
+    }
+    [pscustomobject]@{
+        Component    = 'TOTAL profile'
+        Milliseconds = [math]::Round($total, 1)
+    }
+}
+
 function Measure-ProfileStartup {
     [CmdletBinding()]
     param(
@@ -1569,4 +1617,12 @@ function Activate-Cuda128 {
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Skipped cv2 check (no python on PATH or cv2 not installed here)" -ForegroundColor Yellow
     }
+}
+
+
+# Cleanup #7: finish startup timer after the profile has been evaluated.
+if ($script:ProfileStartupTotal) {
+    $script:ProfileStartupTotal.Stop()
+    $script:ProfileStartupElapsedMs = $script:ProfileStartupTotal.Elapsed.TotalMilliseconds
+    Remove-Variable -Name sw -Scope Script -ErrorAction SilentlyContinue
 }
