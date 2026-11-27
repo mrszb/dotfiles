@@ -1,5 +1,5 @@
 # ~/.gitconfig — managed by chezmoi (template)
-# Shared settings live here; only diff/merge tool wiring is platform-specific.
+# Shared settings live here; only diff/merge tool wiring and credential helpers are platform-specific.
 
 [user]
 	name = Marian Szabo
@@ -37,9 +37,12 @@
 
 [difftool]
 	prompt = false
-	keepTemporaries = false
 	trustExitCode = false
+
+[mergetool]
+	prompt = false
 	keepBackup = false
+	keepTemporaries = false
 
 [filter "lfs"]
 	clean = git-lfs clean -- %f
@@ -67,12 +70,11 @@
 [init]
 	defaultBranch = main
 
+{{ if ne .chezmoi.os "windows" -}}
 [credential]
-{{- if eq .chezmoi.os "windows" }}
-	helper = manager
-{{- else }}
 	helper = store
-{{- end }}
+
+{{ end -}}
 
 # ============================================================
 # Platform-specific diff/merge tools
@@ -81,6 +83,7 @@
 # ---- Native Windows: direct .exe paths, no path translation ----
 [diff]
 	tool = p4merge
+	guitool = p4merge
 
 [merge]
 	tool = p4merge
@@ -97,6 +100,17 @@
 [mergetool "BCompare"]
 	path = C:/Program Files/Beyond Compare 5/BComp.exe
 	trustExitCode = true
+
+[credential "https://github.com"]
+	helper =
+	helper = !'C:/Program Files/GitHub CLI/gh.exe' auth git-credential
+
+[credential "https://gist.github.com"]
+	helper =
+	helper = !'C:/Program Files/GitHub CLI/gh.exe' auth git-credential
+
+[safe]
+	directory = %(prefix)///wsl.localhost/WLinux/home/maros/proj-wsl/scanfiles
 
 {{ else if (get .chezmoi.kernel "osrelease" | toString | lower | contains "microsoft") -}}
 # ---- WSL: Windows-side GUI tools reached through wslpath ----
