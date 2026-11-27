@@ -864,66 +864,155 @@ function jupytercode
 }
 
 function openvc {
+    <#
+    .SYNOPSIS
+        Mount a VeraCrypt container by short name.
+
+    .DESCRIPTION
+        Per-machine settings live in a file that is NOT tracked by chezmoi:
+
+            %USERPROFILE%\.config\openvc\containers.json
+
+        An entry is either a bare date, or an object. The bare form takes
+        the drive letter and label stem from the table in this function:
+
+            { "mail": "20261125" }
+              -> ...\data\containers\mailbox_20261125.vc
+                 drive M, label vc_mail_20261125
+
+        The object form overrides any of drive, label or path:
+
+            {
+              "mail":     { "date": "20261125", "drive": "M" },
+              "oldphoto": { "path": "D:\\backup20200223\\vc_photo.vc",
+                            "drive": "O" }
+            }
+
+        Because the file is per machine it also decides which containers
+        this machine offers, so there is no hostname list in the profile.
+    #>
+    [CmdletBinding()]
     param (
         [string]$container_type
     )
 
-    # Prompt if not specified
-    if (-not $container_type) {
-        $container_type = Read-Host 'What? (photo/doc/scanner/stmts/fxres/oldphoto/newphoto/deepmail/mail)'
+    $cfgPath   = Join-Path $env:USERPROFILE '.config\openvc\containers.json'
+    $dataDir   = Join-Path $env:USERPROFILE 'data\containers'
+    $veracrypt = 'C:\Program Files\VeraCrypt\VeraCrypt.exe'
+
+    # Defaults per type. Anything here can be overridden per machine in the
+    # JSON; dates never appear here.
+    #   prefix   filename stem, before _<date>.vc
+    #   subdir   below data\containers, '' for none
+    #   drive    default mount letter
+    #   label    label stem, before _<date>
+    #   readonly mount read-only
+    $specs = [ordered]@{
+        doc      = @{ prefix = 'doc';               subdir = '';   drive = 'K'; label = 'vc_doc';      readonly = $true  }
+        docold   = @{ prefix = 'doc';               subdir = '';   drive = 'L'; label = 'vc_docold';   readonly = $true  }
+        scanner  = @{ prefix = 'scanner';           subdir = '';   drive = 'S'; label = 'vc_scanner';  readonly = $false }
+        stmts    = @{ prefix = 'fx_stmt';           subdir = 'fx'; drive = 'U'; label = 'vc_stmts';    readonly = $true  }
+        fxres    = @{ prefix = 'fx_claim_results';  subdir = 'fx'; drive = 'V'; label = 'vc_fxres';    readonly = $true  }
+        deepmail = @{ prefix = 'deepmail';          subdir = '';   drive = 'Q'; label = 'vc_deepmail'; readonly = $true  }
+        mail     = @{ prefix = 'mailbox';           subdir = '';   drive = 'M'; label = 'vc_mail';     readonly = $false }
+        newphoto = @{ prefix = 'newphoto';          subdir = '';   drive = 'P'; label = 'vc_newphoto'; readonly = $true  }
+        oldphoto = @{ prefix = 'vc_photo';          subdir = '';   drive = 'O'; label = 'vc_oldphoto'; readonly = $true  }
     }
 
-    $compName = (Get-ComputerInfo -Property CsName).CsName
-    $pathData = "$env:USERPROFILE\data\containers"
-    $new_drive = 'X'
-    $new_label = 'ccrypt'
-    $VERACRYPT = "C:\Program Files\VeraCrypt\VeraCrypt.exe"
-    $ContainerPath = $null
-    $read_only = $null
-
-    # Container routing logic
-    if ($compName -in @("MAMUSKA", "MASINA", "LG17", "LGPRO")) {
-        switch ($container_type.ToLower()) {
-            'docold'    { $ContainerPath = "$pathData\doc_20190925.vc";             $new_drive = 'L'; $new_label = 'vc_docold' }
-            'doc'       { $ContainerPath = "$pathData\doc_20220708.vc";             $new_drive = 'K'; $new_label = 'vc_doc' }
-            'scanner'   { $ContainerPath = "$pathData\scanner_20251119.vc";         $new_drive = 'S'; $new_label = 'vc_scanner' }
-            'stmts'     { $ContainerPath = "$pathData\fx\fx_stmt_20220513.vc";      $new_drive = 'U'; $new_label = 'vc_stmts' }
-            'fxres'     { $ContainerPath = "$pathData\fx\fx_claim_results_20220612.vc"; $new_drive = 'V'; $new_label = 'vc_fxres' }
-            'oldphoto'  { $ContainerPath = "D:\backup20200223\vc_photo.vc";         $new_drive = 'O'; $new_label = 'vc_oldphoto' }
-            'newphoto'  { $ContainerPath = "D:\backup20230606\newphoto_20230606.vc";$new_drive = 'P'; $new_label = 'vc_newphoto' }
-            'deepmail'  { $ContainerPath = "$pathData\deepmail_20230606.vc";        $new_drive = 'Q'; $new_label = 'vc_deepmail' }
-            'mail'      { $ContainerPath = "$pathData\mailbox_20261125.vc";         $new_drive = 'M'; $new_label = 'vc_mail1125' }
-        }
-    }
-
-    # Override for MAMUSKA-only case (redundant mapping)
-    if ($compName -eq "MAMUSKA" -and $container_type -eq "deepmail") {
-        $ContainerPath = "G:\data\deepmail_20230606.vc"
-        $new_drive = 'Q'
-        $new_label = 'vc_deepmail'
-    }
-
-    # Read-only mount unless it's mail or scanner
-    if ($container_type -notin @('mail', 'scanner')) {
-        $read_only = @('/mountoption', 'ro')
-    }
-
-    # Validate path
-    if (-not (Test-Path $ContainerPath)) {
-        Write-Warning "❌ Container path not found: $ContainerPath"
+    if (-not (Test-Path -LiteralPath $cfgPath)) {
+        Write-Warning "No container config on this machine: $cfgPath"
+        Write-Host 'Create it with the containers this machine has, e.g.:' -ForegroundColor Yellow
+        Write-Host '  { "mail": { "date": "20261125", "drive": "M" } }'
         return
     }
 
-    Write-Host "🔐 Mounting VeraCrypt container..." -ForegroundColor Cyan
-    Write-Host "📦 $ContainerPath => Drive $new_drive, Label: $new_label" -ForegroundColor Yellow
-    if ($read_only) {
-        Write-Host "🔒 Mounting in read-only mode"
+    try {
+        $cfg = Get-Content -Raw -LiteralPath $cfgPath | ConvertFrom-Json
+    }
+    catch {
+        Write-Warning "Could not parse ${cfgPath}: $_"
+        return
     }
 
-    # Execute VeraCrypt
-    & $VERACRYPT /v $ContainerPath /l $new_drive /e /b $read_only /mountoption label=$new_label /quit /auto
-}
+    # Offer only what this machine configures AND this function knows about.
+    $configured = @($cfg.PSObject.Properties.Name | Where-Object { $specs.Contains($_) } | Sort-Object)
+    if (-not $configured) {
+        Write-Warning "No recognised containers in $cfgPath"
+        Write-Host ('Known types: ' + ($specs.Keys -join ', ')) -ForegroundColor Yellow
+        return
+    }
 
+    if (-not $container_type) {
+        $container_type = Read-Host ('What? (' + ($configured -join '/') + ')')
+    }
+    $container_type = "$container_type".Trim().ToLower()
+
+    if ($container_type -notin $configured) {
+        Write-Warning "Not configured on this machine: '$container_type'"
+        Write-Host ('Available here: ' + ($configured -join ', ')) -ForegroundColor Yellow
+        return
+    }
+
+    $spec  = $specs[$container_type]
+    $entry = $cfg.$container_type
+
+    if ($entry -is [string]) {
+        $date = "$entry".Trim()
+        $driveOverride = $null
+        $labelOverride = $null
+        $pathOverride  = $null
+    }
+    else {
+        $date          = if ($entry.date) { "$($entry.date)".Trim() } else { $null }
+        $driveOverride = $entry.drive
+        $labelOverride = $entry.label
+        $pathOverride  = $entry.path
+    }
+
+    if ($pathOverride) {
+        $ContainerPath = $pathOverride
+        $new_label =
+            if     ($labelOverride) { $labelOverride }
+            elseif ($date)          { '{0}_{1}' -f $spec.label, $date }
+            else                    { $spec.label }
+    }
+    elseif ($date) {
+        if ($date -notmatch '^\d{8}$') {
+            Write-Warning "Expected an 8-digit date for '$container_type', got '$date'"
+            return
+        }
+        $dir           = if ($spec.subdir) { Join-Path $dataDir $spec.subdir } else { $dataDir }
+        $ContainerPath = Join-Path $dir ('{0}_{1}.vc' -f $spec.prefix, $date)
+        $new_label     = if ($labelOverride) { $labelOverride } else { '{0}_{1}' -f $spec.label, $date }
+    }
+    else {
+        Write-Warning "Entry for '$container_type' needs either 'date' or 'path'"
+        return
+    }
+
+    $new_drive = if ($driveOverride) { "$driveOverride".Trim(':') } else { $spec.drive }
+
+    if (-not (Test-Path -LiteralPath $ContainerPath)) {
+        Write-Warning "Container not found: $ContainerPath"
+        return
+    }
+    if (-not (Test-Path -LiteralPath $veracrypt)) {
+        Write-Warning "VeraCrypt not found: $veracrypt"
+        return
+    }
+
+    Write-Host '🔐 Mounting VeraCrypt container...' -ForegroundColor Cyan
+    Write-Host "📦 $ContainerPath => Drive $new_drive, Label: $new_label" -ForegroundColor Yellow
+
+    $vcArgs = @('/v', $ContainerPath, '/l', $new_drive, '/e', '/b')
+    if ($spec.readonly) {
+        Write-Host '🔒 Read-only'
+        $vcArgs += @('/mountoption', 'ro')
+    }
+    $vcArgs += @('/mountoption', "label=$new_label", '/quit', '/auto')
+
+    & $veracrypt @vcArgs
+}
 
 function Add-AppPath
 {
