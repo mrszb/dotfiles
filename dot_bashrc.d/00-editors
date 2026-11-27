@@ -1,2 +1,32 @@
-# with chezmoi now
-export SUDO_EDITOR="code --wait"
+# ~/.bashrc.d/00-editors — managed by chezmoi
+
+# `code` on PATH is not sufficient: over a plain ssh login to a desktop box
+# it would try to open a window on the remote display. Accept it only where
+# it genuinely works — inside VS Code, under WSL (interop + Remote-WSL), or
+# with a local display.
+_ed_code_ok=0
+if command -v code >/dev/null 2>&1; then
+	if [ -n "$VSCODE_IPC_HOOK_CLI" ]; then
+		_ed_code_ok=1
+	elif [ -r /proc/sys/kernel/osrelease ] && \
+	     case "$(< /proc/sys/kernel/osrelease)" in *icrosoft*) true ;; *) false ;; esac; then
+		_ed_code_ok=1
+	elif [ -z "$SSH_CONNECTION" ] && { [ -n "$WAYLAND_DISPLAY" ] || [ -n "$DISPLAY" ]; }; then
+		_ed_code_ok=1
+	fi
+fi
+
+if [ "$_ed_code_ok" = 1 ]; then
+	EDITOR="code --wait"
+elif command -v nvim >/dev/null 2>&1; then
+	EDITOR=nvim
+elif command -v vim >/dev/null 2>&1; then
+	EDITOR=vim
+else
+	EDITOR=nano
+fi
+unset _ed_code_ok
+
+export EDITOR
+export VISUAL="$EDITOR"
+export SUDO_EDITOR="$EDITOR"
