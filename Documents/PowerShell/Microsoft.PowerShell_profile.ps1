@@ -20,8 +20,10 @@ $ompCacheDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 
 $ompCacheFile = Join-Path $ompCacheDir 'oh-my-posh-init.ps1'
 $ompMetaFile = Join-Path $ompCacheDir 'oh-my-posh-init.meta.json'
 
-# Prefer a user-supplied theme, then the standard Oh My Posh themes directory.
+# Prefer the chezmoi-managed theme, then a loose copy in $HOME, then the
+# standard Oh My Posh themes directory.
 $ompThemeCandidates = @(
+    (Join-Path $HOME '.config\omp\cobalt2.omp.json')
     (Join-Path $HOME 'cobalt2.omp.json')
 )
 
@@ -1026,7 +1028,6 @@ function Add-AppPath
 
     switch ( $app )
     {
-        'localpy' { $appendpath = "C:\Users\mszab\AppData\Roaming\Python\Python38\Scripts"}
         'sdcc' { $appendpath = "C:\tools\sdcc\bin"}
         # 'avr' { $appendpath = "C:\Program Files (x86)\Arduino\hardware\tools\avr\bin"}
         'keil' { $appendpath = "C:\tools\Keil_v5\C51\BIN"}
@@ -1073,6 +1074,10 @@ Devenv proj.sln /Build "Release|x86"
 
     if ($appendpath)
     {
+        if (-not (Test-Path -LiteralPath $appendpath)) {
+            Write-Warning "Not installed here: $appendpath"
+            return
+        }
         if (-not (($Env:Path -split ';') -contains $appendpath)) {
             $Env:Path = $Env:Path.TrimEnd(';') + ';' + $appendpath
         }
@@ -1080,6 +1085,10 @@ Devenv proj.sln /Build "Release|x86"
     }
     if ($prependpath)
     {
+        if (-not (Test-Path -LiteralPath $prependpath)) {
+            Write-Warning "Not installed here: $prependpath"
+            return
+        }
         if (-not (($Env:Path -split ';') -contains $prependpath)) {
             $Env:Path = $prependpath.TrimEnd('\') + ';' + $Env:Path.TrimStart(';')
         }
