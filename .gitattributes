@@ -1,0 +1,4 @@
+# Dotfiles are consumed by Linux shells. Force LF in the working tree on
+# every platform, overriding per-machine core.autocrlf, so a CRLF never
+# reaches a target file and produces /bin/bash^M.
+* text=auto eol=lf
