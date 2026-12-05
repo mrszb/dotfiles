@@ -1,0 +1,146 @@
+
+Include ~/.ssh/config.d/*
+
+Host piblava
+  HostName omask.homelinux.org
+  Port 50010
+  User pi
+
+Host mamuska
+  HostName omask.homelinux.org
+  Port 50011
+  User mszab
+
+Host blava
+  HostName omask.homelinux.org
+  Port 50020
+  User maros
+
+Host mamuskam
+  HostName omask.homelinux.org
+  Port 50011
+  User hszab
+
+Host github.com
+  Hostname ssh.github.com
+  Port 443
+  User git
+
+##############################################################################
+
+Host pinas
+   HostName masina.homelinux.org
+   User pi
+   Port 50100
+   VisualHostKey=yes
+   StrictHostKeyChecking=accept-new
+
+Host masina
+   HostName masina.homelinux.org
+   User maros
+   Port 50101
+
+Host pinasl
+   HostName 192.168.0.100
+   User pi
+   #LogLevel DEBUG3
+
+Host pi5l
+   HostName 192.168.0.102
+   User maros
+
+Host pi5
+   HostName 192.168.0.112
+   User maros
+
+
+Host proxmox
+   HostName 192.168.0.105
+   User root
+
+Host truenas
+   HostName 192.168.0.79
+   User truenas_admin
+
+Host tinypilot
+   HostName 192.168.0.102
+   User pi   
+
+Host cube
+   HostName 192.168.0.105
+   User maros
+
+Host cubenas
+   HostName masina.homelinux.org
+   Port 50105
+   User maros
+
+Host cubewin
+   HostName 192.168.0.105
+
+Host masinassh
+    HostName 192.168.0.101
+    ProxyJump pinas
+
+Host cubessh
+    HostName 192.168.0.107
+    ProxyJump pinas
+
+Host lg17wired
+   HostName 192.168.1.103
+   User maros
+
+Host nasrouter
+	ProxyCommand ssh -q pinas nc 192.168.0.1 80
+
+Host nasrouterhttp8080
+	HostName masina.homelinux.org
+	User pi
+	Port 50100
+	LocalForward 127.0.0.1:8080 192.168.0.1:80
+
+Host lg17
+   HostName 192.168.0.107
+   User maros
+
+Host lg17win
+   Hostname 192.168.0.107
+   User mszab
+
+###############################################################################
+Host piblaval
+   Hostname 192.168.0.10
+   User pi
+
+Host mamuskal
+   Hostname 192.168.0.11
+   User mszab
+
+Host blavall
+   Hostname 192.168.0.20
+   User maros
+
+Host blaval
+   Hostname 192.168.0.20
+   User mszab
+
+
+################################################################################
+
+Host pigit
+  #Hostname 192.168.1.100
+  HostName masina.homelinux.org
+  Port 50100
+  User pi
+
+Host octopi
+   HostName 192.168.0.111
+   Port 22
+   User maros
+
+Host pi01 #wifi, pibe*
+   HostName 192.168.0.130
+   User pi   
+
+
+
