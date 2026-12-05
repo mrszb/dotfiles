@@ -1,24 +1,56 @@
 # dotfiles
 
-Shell, git, PowerShell, and toolchain configuration managed with
+Shell, git, ssh, PowerShell, and toolchain configuration managed with
 [chezmoi](https://chezmoi.io).
 
 ## Machines
 
-| Host | OS | Notes |
+Eight environments across five physical machines.
+
+| Host | Environment | Notes |
 |---|---|---|
-| (desktop) | Fedora | RTX 2080 Ti, cross-development, CUDA |
-| `lgpro` | Windows 11 | PowerShell 7 profile, VeraCrypt, Beyond Compare 5 |
-| Pengwin | WSL2 (Debian), hosted on `lgpro` | RTL-SDR via usbipd |
+| `fedora` | Fedora | RTX 2080 Ti — CUDA and ML work |
+| `mamuska` | Fedora 45 | dual boot; GTX 970, display only (see CUDA below) |
+| `mamuska` | Windows 11 (user `mszab`) | PowerShell 7, VeraCrypt, Beyond Compare 5, p4merge |
+| `mamuska` | Pengwin (WSL2, Debian) | |
+| `lgpro` | Windows 11 (user `mrszb`) | PowerShell 7, VeraCrypt, Beyond Compare 5, p4merge |
+| `lgpro` | Pengwin (WSL2, Debian, registered as `WLinux`) | RTL-SDR via usbipd |
 | `pinas` | Raspberry Pi OS Bookworm (aarch64) | Pi 4 |
 | `pi5` | Raspberry Pi OS Bookworm (aarch64) | Pi 5 |
 
-Bootstrap a new machine:
+`mamuska` runs three of these on one box: Fedora and Windows as a dual boot,
+and Pengwin inside the Windows side. Its two operating systems use different
+usernames (`maros` / `mszab`), which matters for `~/.ssh/config` entries that
+name it.
+
+## Bootstrap a new machine
+
+**1. SSH key.** This has been the first blocker on every new install — the repo
+is private, so `chezmoi init` fails before anything else happens.
+
+```sh
+ls -l ~/.ssh/                                   # is there one already?
+ssh -T git@github.com                           # "Hi mrszb!" means yes
+ssh-keygen -t ed25519 -C "maros@$(hostname)"    # if not
+cat ~/.ssh/id_ed25519.pub                       # register at github.com/settings/keys
+```
+
+Register at **github.com/settings/ssh/new** — note `/ssh/new`, not the GPG form
+next to it on the settings page. Compare the fingerprint GitHub displays
+against `ssh-keygen -lf ~/.ssh/id_ed25519.pub`; the keys themselves are not
+worth eyeballing, since every ed25519 public key shares its first 25 base64
+characters.
+
+Windows and WSL on the same box can share one key or have one each. Separate
+keys mean revoking one half does not affect the other.
+
+**2. chezmoi.**
 
 ```sh
 # Linux / WSL
-sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin
+sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin    # or: sudo dnf install chezmoi
 chezmoi init git@github.com:mrszb/dotfiles.git
+chezmoi ignored         # confirm the right things are excluded for this platform
 chezmoi diff            # review before writing anything
 chezmoi apply
 ```
@@ -28,7 +60,7 @@ chezmoi apply
 winget install twpayne.chezmoi
 # new shell, then
 chezmoi init git@github.com:mrszb/dotfiles.git
-chezmoi ignored         # confirm the bash files are excluded
+chezmoi ignored
 chezmoi diff
 chezmoi apply
 ```
@@ -36,11 +68,29 @@ chezmoi apply
 Use the full SSH URL. The short `chezmoi init mrszb` form resolves to HTTPS and
 prompts for a password GitHub no longer accepts.
 
-On a machine whose config currently comes from Dropbox symlinks, remove the
-symlink *before* applying — otherwise chezmoi writes through it into the
-Dropbox original and the change propagates to every other machine.
+**3. Before applying**, look for config the machine already has:
 
-Day to day:
+```sh
+ls -la ~ | grep '\->'                       # symlinks into Dropbox or elsewhere
+```
+
+Remove any symlink chezmoi is about to replace *before* applying, and keep a
+copy — `cp -L` follows the link and copies the content. Read `chezmoi diff` for
+anything local worth keeping; a `chrome-safe` alias turned up this way on
+`fedora` and is now in `10-aliases`.
+
+**4. Per-machine extras** the repo deliberately does not carry:
+
+```sh
+sudo dnf install vim tree nmap meld gitk tig    # or apt equivalents
+uv tool install conan
+curl -s https://ohmyposh.dev/install.sh | bash -s -- -d ~/.local/bin
+```
+
+plus a Nerd Font, `~/.config/openvc/containers.json` on Windows, and
+`~/.config/chezmoi/chezmoi.toml` for the editor on Windows.
+
+## Day to day
 
 ```sh
 chezmoi update -v                      # pull + apply, at the start of a session
@@ -49,11 +99,17 @@ chezmoi diff && chezmoi apply
 git -C "$(chezmoi source-path)" ...    # commit and push
 ```
 
+`git -C "$(chezmoi source-path)"` rather than `chezmoi cd`, because `chezmoi cd`
+opens a subshell that swallows the rest of a pasted block.
+
 ## Layout
 
 - `dot_bashrc`, `dot_bashrc.d/` — shell config, see below.
 - `dot_gitconfig.tmpl` — templated three ways: native Windows, WSL, native
   Linux.
+- `private_dot_ssh/private_config` — ssh host aliases, one set everywhere. The
+  `private_` prefixes carry the 0600 mode, which is why it must be added from a
+  Linux machine where the file is already 600.
 - `dot_config/omp/cobalt2.omp.json` — Oh My Posh theme, one copy driving the
   prompt on every platform.
 - `Documents/PowerShell/` — PowerShell 7 profile, deployed on Windows only.
@@ -72,8 +128,8 @@ slot in without renaming.
 | File | Purpose |
 |---|---|
 | `00-editors` | `EDITOR` / `VISUAL` / `SUDO_EDITOR`, chosen by session type |
-| `10-aliases` | general aliases — `ll`, `gl`, `openports`, disk usage, logs |
-| `20-functions` | `extract`, `ftext`, `cpp`, `netinfo`, `whatsmyip`, `findpi`, `distribution`, `ver` |
+| `10-aliases` | general aliases — `ll`, `gl`, `openports`, disk usage, logs, `chrome-safe` |
+| `20-functions` | `extract`, `ftext`, `netinfo`, `whatsmyip`, `findpi`, `distribution`, `ver` |
 | `30-platform` | WSL detection; exports `IS_WSL`; `vc`, `bcompare`, `diffui` |
 | `40-dev` | cmake variants, `~/x-tools/*/bin` on PATH, JetBrains Toolbox, `path_ct` |
 | `60-wsl` | WSL only — `radio`, `rtlperm`, `LD_LIBRARY_PATH` for locally built libs |
@@ -87,32 +143,46 @@ rather than using the variable.
 
 Each module is responsible for its own absence: `60-wsl` returns immediately
 when `IS_WSL` is unset, `80-cuda` when there is no `nvcc`, `40-dev` skips
-toolchain directories that do not exist. So the same eight files are correct
-on a Pi, a WSL install and a CUDA workstation without any templating.
+toolchain directories that do not exist, `10-aliases` guards `chrome-safe` on
+`command -v google-chrome`. So the same eight files are correct on a Pi, a WSL
+install and a CUDA workstation without any templating.
+
+Anything genuinely local to one machine can go in an untracked
+`~/.bashrc.d/90-local` — the loop sources every file in the directory, and
+chezmoi leaves alone what it does not manage.
 
 ## Per-machine data
 
 The repo holds what is identical everywhere. Anything that differs per machine
 — dates, drive letters, which things exist at all — lives in an **untracked**
-JSON under `~/.config/<tool>/`, read at runtime.
+file alongside, read at runtime:
+
+| Path | Holds |
+|---|---|
+| `~/.config/openvc/containers.json` | VeraCrypt container dates and drive letters |
+| `~/.ssh/config.d/*` | ssh entries specific to one machine |
+| `~/.bashrc.d/90-local` | shell bits specific to one machine |
+| `~/.config/chezmoi/chezmoi.toml` | chezmoi's own settings, e.g. the editor |
+| `~/.conan2/profiles/default` | `conan profile detect` output |
 
 `openvc` is the worked example. The profile carries the fixed attributes of
 each VeraCrypt container (filename stem, subdirectory, label stem, read-only);
-`~/.config/openvc/containers.json` carries the rest:
+`containers.json` carries the rest:
 
 ```json
 {
-  "mail": { "date": "20261125", "drive": "M" }
+  "mail": { "date": "20261204", "drive": "M" }
 }
 ```
 
-from which the path `…\data\containers\mailbox_20261125.vc` and the label
-`vc_mail_20261125` are derived. An irregular container gives `path` outright.
+from which the path `…\data\containers\mailbox_20261204.vc` and the label
+`vc_mail_20261204` are derived. An irregular container gives `path` outright.
 
-Because the file is per machine, it also decides which containers that machine
-offers — which is why `openvc` no longer carries a
-`$compName -in @("MAMUSKA","MASINA",…)` gate. A machine simply lists what it
-has. New container, new date: edit the JSON, no commit.
+That the dates genuinely differ is the point: at the time of writing `lgpro`
+has `mailbox_20261125.vc` and `mamuska` has `mailbox_20261204.vc`. The old
+code could not express that — it had one hardcoded date behind a
+`$compName -in @("MAMUSKA","MASINA",…)` gate. A machine now simply lists what
+it has, and that list also decides what `openvc` offers when you run it bare.
 
 The tradeoff: nothing backs these files up or reminds you to create them on a
 new machine. Each function warns with the expected shape when its file is
@@ -130,9 +200,11 @@ Editor selection happens in one place, `dot_bashrc.d/00-editors`, which sets
 | Local desktop session | `code --wait` |
 | SSH login, or no `code` | `nvim` → `vim` → `nano`, whichever exists |
 
-`code` merely being on `PATH` is not enough: over a plain SSH login to the
-Fedora desktop it would try to open a window on the remote display, hence the
-`SSH_CONNECTION` guard.
+`code` merely being on `PATH` is not enough: over a plain SSH login to a
+desktop box it would try to open a window on the remote display, hence the
+`SSH_CONNECTION` guard. Under WSL it *is* enough, because interop and
+Remote-WSL make it work from a plain terminal — which is why the WSL branch
+comes before the display check.
 
 `core.editor` is deliberately **absent** from `.gitconfig` so git falls back to
 `$VISUAL`/`$EDITOR` and inherits the same logic. A hardcoded
@@ -170,6 +242,18 @@ tracked, since it is machine-specific.
 The profiles are excluded on Windows and both Pis — they name x86_64 Linux
 prebuilts, so they could never work there.
 
+## CUDA
+
+`80-cuda` exists because CUDA's supported host compiler always lags Fedora's
+GCC. It parses the cap out of `host_config.h` and `cuda-pin-gcc` selects the
+newest acceptable `g++`.
+
+Only `fedora` (RTX 2080 Ti, Turing) is a CUDA machine. `mamuska` has a GTX 970
+— Maxwell, compute capability 5.2 — and **CUDA 13 dropped offline compilation
+below 7.5**. Using that card would mean pinning to CUDA 12.9 and driver branch
+580, plus an older GCC beside Fedora 45's gcc 16. Not worth it; the GPU is
+display only there, and `80-cuda` stays silent because `nvcc` is absent.
+
 ## Gotchas
 
 ### chezmoi
@@ -193,8 +277,16 @@ prebuilts, so they could never work there.
 - **Read `chezmoi diff` by direction.** `a/` is the current state of `$HOME`,
   `b/` is what the source would produce. If your recent work appears on the `-`
   side, the source is stale and you want `re-add`, not `apply`.
-- **`chezmoi add --follow` when the target is a symlink** — without `--follow`
-  chezmoi records the link, not its contents.
+- **`chezmoi add` on a symlink records the link, not its contents.** Adding
+  `~/.ssh/config` from a Windows box where it was still a Dropbox symlink
+  produced a one-line `dot_ssh/symlink_config` holding
+  `D:\Dropbox\scripting\ssh\config` — which every other machine would then have
+  tried to create. Use `--follow`, or add from a machine where the file is
+  already real. `chezmoi forget` undoes it; delete the emptied source directory
+  too, or chezmoi keeps managing it.
+- **A target that no longer exists counts as "changed".** `chezmoi apply` asks
+  *"has changed since chezmoi last wrote it"* when you have deleted the file it
+  expected. With nothing to lose, answer overwrite.
 - **The Conan profiles use Jinja `{{ }}` for their own path expansion.** They
   must stay non-templated in chezmoi, or chezmoi's Go templating will consume
   the expressions at apply time and produce profiles with empty paths.
@@ -224,6 +316,57 @@ prebuilts, so they could never work there.
       helper = !'C:/Program Files/GitHub CLI/gh.exe' auth git-credential
   ```
   Without the reset, GCM answers first and gh is never consulted.
+- **`safe.directory` entries are machine-specific.** They exist because git
+  refuses a repository owned by another user (CVE-2022-24765) — typically a
+  second drive, a network share, or a WSL path reached from Windows. An entry
+  naming a drive only one machine has belongs in `~/.gitconfig.local` behind an
+  `[include]`, not in the template.
+
+### ssh
+
+- **Changing `~/.ssh/config` can resurrect the host key prompt.** Routing
+  github.com through `ssh.github.com:443` makes it a different `known_hosts`
+  entry than plain `github.com:22`. The prompt says "known by the following
+  other names" when it is the same key — that line is the reassurance.
+- GitHub's host key fingerprint is
+  `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`.
+- **WSL rejects keys copied from the Windows side** until they are `chmod 600`;
+  DrvFs presents Windows files as mode 777.
+
+### Windows
+
+- **OneDrive Documents redirection breaks the PowerShell profile target.**
+  With it on, `$PROFILE` is `…\OneDrive\Documents\PowerShell\…` while chezmoi
+  writes to `…\Documents\PowerShell\…`, so the deployed profile is never
+  loaded. `mamuska` had this. Fix by pointing the known folder back — Explorer,
+  right-click Documents → Properties → Location — or by registry:
+  ```powershell
+  robocopy "$HOME\OneDrive\Documents" "$HOME\Documents" /E /MOVE
+  Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' `
+      -Name Personal -Value '%USERPROFILE%\Documents' -Type ExpandString
+  ```
+  then sign out and in; Explorer caches known folders, a new shell is not
+  enough. Note the redirection outlives OneDrive itself — `mamuska` had no
+  OneDrive process running and the path was still redirected.
+- **PowerShell will not concatenate `( )` with a following literal.**
+  `(chezmoi source-path)\file` fails; use `"$(chezmoi source-path)\file"` or a
+  variable. `git -C $src` is fine because it is a whole argument.
+- **Windows Terminal owns its `settings.json`** and rewrites it whenever it
+  discovers a profile or you change something in the Settings UI. It is not
+  managed here. The new-tab dropdown is controlled by `newTabMenu`, which
+  references profiles by GUID — and those GUIDs are deterministic
+  (`{574e775e-…}` for PowerShell 7, `{7f586916-…}` for the Pengwin WSL entry on
+  both machines), so that block is portable even though `profiles.list` is not.
+  Put `font` in `profiles.defaults`, not on one profile, or the WSL tab misses
+  the Nerd Font glyphs.
+- **Fonts belong to the terminal, not the shell.** One Nerd Font install on
+  Windows serves both the PowerShell and WSL tabs; nothing is needed inside the
+  distro. On the Fedora boxes the opposite holds, since GNOME Terminal is
+  itself a Linux program — and it caches the font list at startup, so a newly
+  installed font shows as boxes until every window is closed.
+- `conan` on Windows is the standalone Scooter-style installer in
+  `C:\Program Files\Conan\conan`, not a uv tool. On Linux it is
+  `uv tool install conan`.
 
 ### Misc
 
@@ -231,11 +374,5 @@ prebuilts, so they could never work there.
   in `40-dev` broke every project with a `requires-python` narrower than the
   distro's current Python. uv's defaults (managed interpreters, automatic
   downloads) give the same version across all machines.
-- `conan` is installed per-machine with `uv tool install conan`; uv tools do not
-  travel through chezmoi.
-- **Windows Terminal owns its `settings.json`** and rewrites it whenever it
-  discovers a profile or you change something in the Settings UI. It is not
-  managed here. The new-tab dropdown is controlled by `newTabMenu`, which
-  references profiles by GUID — and those GUIDs are deterministic for
-  `Windows.Terminal.PowershellCore` and the WSL generator, so that block is
-  portable even though `profiles.list` is not.
+- uv self-updates: `uv self update`, then `uv tool upgrade --all` for the tools
+  it installed. They are separate.
