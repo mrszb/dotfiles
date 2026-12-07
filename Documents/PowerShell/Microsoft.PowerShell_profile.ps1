@@ -463,9 +463,8 @@ function Show-Help {
             @{ Command = 'jupytercode';       Name = 'jupytercode'; Description = 'Open Jupyter code environment' }
             @{ Command = 'uvsync';            Name = 'uvsync';      Description = 'Sync Python environment with uv' }
             @{ Command = 'vsdev';             Name = 'vsdev';       Description = 'Load Visual Studio developer shell' }
-            @{ Command = 'Activate-Cuda128';  Name = 'Activate-Cuda128'; Description = 'Activate CUDA 12.8 environment' }
-            @{ Command = 'Use-CUDA125';       Name = 'Use-CUDA125'; Description = 'Activate CUDA 12.5 environment' }
-            @{ Command = 'Use-CUDA131';       Name = 'Use-CUDA131'; Description = 'Activate CUDA 13.1 environment' }
+            @{ Command = 'Activate-Cuda [ver]'; Name = 'Activate-Cuda';   Description = 'Activate an installed CUDA Toolkit (tab-completes versions)' }
+            @{ Command = 'Get-CudaToolkit';     Name = 'Get-CudaToolkit'; Description = 'List installed CUDA Toolkits' }
         )
 
         'Network & Remote' = @(
@@ -1751,18 +1750,6 @@ function uvsync {
     }
 }
 
-function Use-CUDA125 {
-    $env:CUDA_PATH="C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.5"
-    $env:PATH="$env:CUDA_PATH\bin;$env:PATH"
-    nvcc --version
-}
-
-function Use-CUDA131 {
-    $env:CUDA_PATH="C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.1"
-    $env:PATH="$env:CUDA_PATH\bin;$env:PATH"
-    nvcc --version
-}
-
 function Cut-Audio {
     <#
     .SYNOPSIS
@@ -1933,30 +1920,109 @@ function Share-RTLSDR {
     Write-Host "Done — RTL-SDR attached to WSL" -ForegroundColor Green
 }
 
-function Activate-Cuda128 {
+function Get-CudaToolkit {
     <#
-        Activates CUDA Toolkit 12.8 for the current session and verifies
-        that OpenCV can see the GPU. Add this to your $PROFILE.
+    .SYNOPSIS
+        Lists installed CUDA Toolkits, oldest first. Active = first nvcc on PATH.
+    #>
+    $root   = Join-Path $env:ProgramFiles 'NVIDIA GPU Computing Toolkit\CUDA'
+    $active = (Get-Command nvcc -ErrorAction SilentlyContinue).Source
+    Get-ChildItem $root -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^v\d+\.\d+$' -and (Test-Path (Join-Path $_.FullName 'bin\nvcc.exe')) } |
+        ForEach-Object {
+            [pscustomobject]@{
+                Version = $_.Name.Substring(1)
+                Active  = [bool]($active -and $active.StartsWith($_.FullName + '\', [StringComparison]::OrdinalIgnoreCase))
+                Path    = $_.FullName
+            }
+        } |
+        Sort-Object { [version]$_.Version }
+}
+
+function Activate-Cuda {
+    <#
+    .SYNOPSIS
+        Makes one installed CUDA Toolkit the active one for this session.
+    .DESCRIPTION
+        Removes every other CUDA Toolkit bin/libnvvp entry from PATH, puts the
+        chosen one first, and sets CUDA_PATH and CUDA_HOME. Only the current
+        session changes; machine-wide settings are untouched.
+        -Version accepts an exact version (12.9) or a major version (12 = newest 12.x).
+        Without -Version it picks the newest toolkit that can target the GPU:
+        CUDA 13 dropped Maxwell/Pascal/Volta, so on those GPUs that means 12.x.
+    .EXAMPLE
+        Activate-Cuda            # newest toolkit that supports this GPU
+        Activate-Cuda 12.9
+        Activate-Cuda 12         # newest 12.x
+        Activate-Cuda -List
+        Activate-Cuda 12.9 -CheckCv2
     #>
     [CmdletBinding()]
     param(
-        [string]$CudaPath = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8"
+        [Parameter(Position = 0)]
+        [ArgumentCompleter({
+            param($cmd, $param, $word)
+            (Get-CudaToolkit).Version | Where-Object { $_ -like "$word*" }
+        })]
+        [string]$Version,
+        [switch]$List,
+        [switch]$CheckCv2
     )
 
-    if (-not (Test-Path $CudaPath)) {
-        Write-Error "CUDA 12.8 not found at $CudaPath"
+    $toolkits = @(Get-CudaToolkit)
+    if ($List) { return $toolkits }
+    if (-not $toolkits) {
+        Write-Error "No CUDA Toolkit found under $(Join-Path $env:ProgramFiles 'NVIDIA GPU Computing Toolkit\CUDA')"
         return
     }
 
-    $env:CUDA_PATH = $CudaPath
-    $env:Path = "$CudaPath\bin;$CudaPath\libnvvp;$env:Path"
+    # GPU compute capability; CUDA 13+ needs 7.5 (Turing) or newer.
+    $gpuCC = $null
+    try {
+        $raw = nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>$null | Select-Object -First 1
+        if ($raw) { $gpuCC = [version]"$raw".Trim() }
+    } catch { }
+    $maxMajor = if ($gpuCC -and $gpuCC -lt [version]'7.5') { 12 } else { [int]::MaxValue }
 
-    Write-Host "CUDA_PATH -> $env:CUDA_PATH" -ForegroundColor Cyan
-    (nvcc --version | Select-String "release").Line.Trim()
+    if ($Version) {
+        $pick = $toolkits | Where-Object Version -eq $Version | Select-Object -Last 1
+        if (-not $pick) {
+            $pick = $toolkits | Where-Object Version -like "$Version.*" | Select-Object -Last 1
+        }
+        if (-not $pick) {
+            Write-Error "CUDA $Version is not installed. Installed: $(($toolkits.Version) -join ', ')"
+            return
+        }
+    } else {
+        $pick = $toolkits | Where-Object { ([version]$_.Version).Major -le $maxMajor } | Select-Object -Last 1
+        if (-not $pick) {
+            Write-Error "No installed toolkit supports this GPU (compute capability $gpuCC). Installed: $(($toolkits.Version) -join ', ')"
+            return
+        }
+    }
+    if (([version]$pick.Version).Major -gt $maxMajor) {
+        Write-Warning "CUDA $($pick.Version) cannot compile for this GPU (compute capability $gpuCC); use a 12.x toolkit."
+    }
 
-    python -c "import cv2; print('cv2', cv2.__version__, '| CUDA devices:', cv2.cuda.getCudaEnabledDeviceCount())" 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "Skipped cv2 check (no python on PATH or cv2 not installed here)" -ForegroundColor Yellow
+    $cudaEntry = '\\NVIDIA GPU Computing Toolkit\\CUDA\\v[\d.]+\\(bin(\\x64)?|libnvvp)\\?$'
+    $kept  = $env:Path -split ';' | Where-Object { $_ -and $_ -notmatch $cudaEntry }
+    $added = 'bin\x64', 'bin', 'libnvvp' |
+        ForEach-Object { Join-Path $pick.Path $_ } |
+        Where-Object { Test-Path $_ }
+    $env:Path      = (@($added) + @($kept)) -join ';'
+    $env:CUDA_PATH = $pick.Path
+    $env:CUDA_HOME = $pick.Path
+
+    $release = (& (Join-Path $pick.Path 'bin\nvcc.exe') --version | Select-String 'release').Line.Trim()
+    Write-Host "CUDA $($pick.Version) active -> $($pick.Path)" -ForegroundColor Cyan
+    Write-Host "  nvcc: $release" -ForegroundColor DarkGray
+    if ($gpuCC) { Write-Host "  GPU compute capability: $gpuCC" -ForegroundColor DarkGray }
+
+    if ($CheckCv2) {
+        python -c "import cv2; print('cv2', cv2.__version__, '| CUDA devices:', cv2.cuda.getCudaEnabledDeviceCount())" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "Skipped cv2 check (no python on PATH or cv2 not installed here)" -ForegroundColor Yellow
+        }
     }
 }
 
