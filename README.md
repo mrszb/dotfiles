@@ -11,7 +11,7 @@ Eight environments across five physical machines.
 |---|---|---|
 | `fedora` | Fedora | RTX 2080 Ti — CUDA and ML work |
 | `mamuska` | Fedora 45 | dual boot; GTX 970, display only (see CUDA below) |
-| `mamuska` | Windows 11 (user `mszab`) | PowerShell 7, VeraCrypt, Beyond Compare 5, p4merge |
+| `mamuska` | Windows 11 (user `mszab`) | PowerShell 7, VeraCrypt, Beyond Compare 5, p4merge; CUDA 12.9 on the GTX 970 |
 | `mamuska` | Pengwin (WSL2, Debian) | |
 | `lgpro` | Windows 11 (user `mrszb`) | PowerShell 7, VeraCrypt, Beyond Compare 5, p4merge |
 | `lgpro` | Pengwin (WSL2, Debian, registered as `WLinux`) | RTL-SDR via usbipd |
@@ -244,15 +244,58 @@ prebuilts, so they could never work there.
 
 ## CUDA
 
+### Linux: `80-cuda`
+
 `80-cuda` exists because CUDA's supported host compiler always lags Fedora's
 GCC. It parses the cap out of `host_config.h` and `cuda-pin-gcc` selects the
 newest acceptable `g++`.
 
-Only `fedora` (RTX 2080 Ti, Turing) is a CUDA machine. `mamuska` has a GTX 970
-— Maxwell, compute capability 5.2 — and **CUDA 13 dropped offline compilation
-below 7.5**. Using that card would mean pinning to CUDA 12.9 and driver branch
-580, plus an older GCC beside Fedora 45's gcc 16. Not worth it; the GPU is
-display only there, and `80-cuda` stays silent because `nvcc` is absent.
+On Linux only `fedora` (RTX 2080 Ti, Turing) is a CUDA machine. `mamuska` has
+a GTX 970 — Maxwell, compute capability 5.2 — and **CUDA 13 dropped offline
+compilation below 7.5**. On its Fedora side that would mean pinning to CUDA
+12.9 and driver branch 580, plus an older GCC beside Fedora 45's gcc 16. Not
+worth it; the GPU is display only there, and `80-cuda` stays silent because
+`nvcc` is absent.
+
+### Windows: `Activate-Cuda`
+
+The Windows side of `mamuska` does use the 970 for CUDA, pinned to the last
+versions that support Maxwell: **CUDA Toolkit 12.9** and the **R580 driver
+branch** (580.xx reports `CUDA Version: 13.0` in `nvidia-smi`; that is the
+driver's ceiling, not the toolkit in use). Toolkits install side by side under
+`C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\vX.Y`; the profile
+provides:
+
+| Command | What it does |
+|---|---|
+| `Get-CudaToolkit` | Lists installed toolkits, marking the one whose `nvcc` is first on `PATH`. |
+| `Activate-Cuda` | Activates the newest toolkit that can target the GPU (reads its compute capability from `nvidia-smi`; below 7.5 that means 12.x). |
+| `Activate-Cuda 12.9` / `Activate-Cuda 12` | Exact version, or the newest of a major version. Tab completes installed versions. |
+| `Activate-Cuda -List` | Same as `Get-CudaToolkit`. |
+| `Activate-Cuda 12.9 -CheckCv2` | Also checks that OpenCV in the current Python sees the GPU. |
+
+It removes every other toolkit's `bin` / `libnvvp` entries from `PATH`, puts
+the chosen one first, and sets `CUDA_PATH` and `CUDA_HOME` — for the current
+session only; the machine-wide `CUDA_PATH` is left alone. It replaces the old
+per-version `Activate-Cuda128`, `Use-CUDA125` and `Use-CUDA131`.
+
+Python projects mostly do not need it: with uv, `numba-cuda[cu12]` /
+`cupy-cuda12x` and friends bring NVVM and NVRTC as wheels into the venv
+(selected by a `cu12` / `cu13` extra), so only direct `nvcc` work and source
+builds depend on the system toolkit.
+
+Notes for the 970:
+
+- PyTorch's `cu128`+ wheels dropped Maxwell and Pascal; use the `cu126` index,
+  and 2.14 is the last release with such wheels.
+- Nsight Compute never supported pre-Volta GPUs and Nsight VSE 2025.3+ dropped
+  Maxwell. Profile with Nsight Systems 2025.1.3 (bundled with 12.9) or the
+  legacy `nvprof` / `nvvp`; debug with `compute-sanitizer` and `printf`.
+- CUDA on WSL 2 needs Pascal or newer, so Pengwin on `mamuska` has no usable
+  GPU; run CUDA natively on Windows there.
+- Uninstalling a toolkit leaves its `vX.Y` folder (and sometimes
+  `CUDA_PATH_VX_Y`) behind. Since CUDA 13.1 the installer no longer bundles the
+  Windows display driver.
 
 ## Gotchas
 
