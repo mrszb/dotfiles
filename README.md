@@ -79,16 +79,40 @@ copy — `cp -L` follows the link and copies the content. Read `chezmoi diff` fo
 anything local worth keeping; a `chrome-safe` alias turned up this way on
 `fedora` and is now in `10-aliases`.
 
-**4. Per-machine extras** the repo deliberately does not carry:
+**4. Per-machine extras** the repo deliberately does not carry.
 
 ```sh
-sudo dnf install vim tree nmap meld gitk tig    # or apt equivalents
+# Fedora
+sudo dnf install vim tree nmap meld gitk tig
+
+# Debian / Ubuntu / Pengwin / Pi OS  (gitk ships separately from git)
+sudo apt update
+sudo apt install -y vim tree nmap meld gitk tig
+```
+
+```sh
+# uv, then conan through it
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source ~/.local/bin/env          # or open a new shell
 uv tool install conan
+conan profile detect             # writes the untracked default profile
+
+# prompt
 curl -s https://ohmyposh.dev/install.sh | bash -s -- -d ~/.local/bin
 ```
 
-plus a Nerd Font, `~/.config/openvc/containers.json` on Windows, and
-`~/.config/chezmoi/chezmoi.toml` for the editor on Windows.
+`vim` matters more than it looks: `00-editors` falls back to it, and both
+Fedora minimal and Pi OS ship only `vi`. `meld` is the Linux default
+`diff.tool` in `.gitconfig`; `tree` and `nmap` back `10-aliases` and `findpi`.
+
+Also needed, per machine and per platform:
+
+- a Nerd Font — on Linux into `~/.local/share/fonts` then `fc-cache -fv`; for
+  WSL it belongs on the **Windows** side instead, since Windows Terminal does
+  the rendering
+- `~/.config/openvc/containers.json` on Windows
+- `~/.config/chezmoi/chezmoi.toml` on Windows, for the editor
+- `~/x-tools`, tarred across from another x86_64 Linux box
 
 ## Day to day
 
