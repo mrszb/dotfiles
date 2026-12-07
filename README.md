@@ -5,23 +5,23 @@ Shell, git, ssh, PowerShell, and toolchain configuration managed with
 
 ## Machines
 
-Eight environments across five physical machines.
+Six physical machines, thirteen environments. The three desktops dual boot
+Windows 11 and Linux, and every Windows install also runs Pengwin under WSL2.
 
-| Host | Environment | Notes |
-|---|---|---|
-| `fedora` | Fedora | RTX 2080 Ti — CUDA and ML work |
-| `mamuska` | Fedora 45 | dual boot; GTX 970, display only (see CUDA below) |
-| `mamuska` | Windows 11 (user `mszab`) | PowerShell 7, VeraCrypt, Beyond Compare 5, p4merge; CUDA 12.9 on the GTX 970 |
-| `mamuska` | Pengwin (WSL2, Debian) | |
-| `lgpro` | Windows 11 (user `mrszb`) | PowerShell 7, VeraCrypt, Beyond Compare 5, p4merge |
-| `lgpro` | Pengwin (WSL2, Debian, registered as `WLinux`) | RTL-SDR via usbipd |
-| `pinas` | Raspberry Pi OS Bookworm (aarch64) | Pi 4 |
-| `pi5` | Raspberry Pi OS Bookworm (aarch64) | Pi 5 |
+| Machine | Environments | GPU | Notes |
+|---|---|---|---|
+| `masina` | Fedora (Linux hostname `fedora`) · Windows 11 · Pengwin (WSL2) | RTX 2080 Ti | the CUDA and ML machine |
+| `mamuska` | Fedora 45 · Windows 11 (user `mszab`) · Pengwin (WSL2) | GTX 970 | CUDA 12.9 on Windows only (see CUDA below) |
+| `blava` | Ubuntu · Windows 11 · Pengwin (WSL2) | GTX 1050 | |
+| `lgpro` | Windows 11 · Pengwin (WSL2, registered as `WLinux`) | | notebook, no dual boot |
+| `pinas` | Raspberry Pi OS Bookworm (aarch64) | | Pi 4 |
+| `pi5` | Raspberry Pi OS Bookworm (aarch64) | | Pi 5 |
 
-`mamuska` runs three of these on one box: Fedora and Windows as a dual boot,
-and Pengwin inside the Windows side. Its two operating systems use different
-usernames (`maros` / `mszab`), which matters for `~/.ssh/config` entries that
-name it.
+Every Windows install runs PowerShell 7 with the profile from this repo;
+`mamuska` and `lgpro` also have VeraCrypt, Beyond Compare 5 and p4merge.
+
+A dual-boot machine's two operating systems can use different usernames,
+which matters for `~/.ssh/config` entries that name it.
 
 ## Bootstrap a new machine
 
@@ -31,7 +31,7 @@ is private, so `chezmoi init` fails before anything else happens.
 ```sh
 ls -l ~/.ssh/                                   # is there one already?
 ssh -T git@github.com                           # "Hi mrszb!" means yes
-ssh-keygen -t ed25519 -C "maros@$(hostname)"    # if not
+ssh-keygen -t ed25519 -C "$(whoami)@$(hostname)" # if not
 cat ~/.ssh/id_ed25519.pub                       # register at github.com/settings/keys
 ```
 
@@ -242,6 +242,23 @@ tracked, since it is machine-specific.
 The profiles are excluded on Windows and both Pis — they name x86_64 Linux
 prebuilts, so they could never work there.
 
+## RTL-SDR (Windows + WSL)
+
+Not tied to one host: the pieces deploy to every Windows machine and every
+WSL distro, so any of them can use the dongle once usbipd-win is installed.
+
+- **Windows side** — `Share-RTLSDR` in the PowerShell profile finds the
+  dongle by its USB ID (`0bda:2838`, Realtek RTL2838) and runs
+  `usbipd bind` + `usbipd attach --wsl`. `bind` needs an elevated shell the
+  first time; it persists, so later sessions only need `attach`.
+- **WSL side** — `60-wsl` (deployed only when the kernel is WSL) provides
+  `rtlperm`, which fixes the USB device permissions after an attach, `radio`
+  (wideband FM through WSLg's PulseAudio), and `LD_LIBRARY_PATH` for the
+  locally built `librtlsdr`.
+
+Per machine you still need usbipd-win on Windows and the rtl-sdr tools built
+inside the distro; neither is managed here.
+
 ## CUDA
 
 ### Linux: `80-cuda`
@@ -250,12 +267,16 @@ prebuilts, so they could never work there.
 GCC. It parses the cap out of `host_config.h` and `cuda-pin-gcc` selects the
 newest acceptable `g++`.
 
-On Linux only `fedora` (RTX 2080 Ti, Turing) is a CUDA machine. `mamuska` has
-a GTX 970 — Maxwell, compute capability 5.2 — and **CUDA 13 dropped offline
-compilation below 7.5**. On its Fedora side that would mean pinning to CUDA
-12.9 and driver branch 580, plus an older GCC beside Fedora 45's gcc 16. Not
-worth it; the GPU is display only there, and `80-cuda` stays silent because
-`nvcc` is absent.
+On Linux only `masina` (Fedora, hostname `fedora`; RTX 2080 Ti, Turing) is a
+CUDA machine. The other two desktops have pre-Turing cards, and **CUDA 13
+dropped offline compilation below compute capability 7.5**:
+
+- `mamuska` — GTX 970, Maxwell, 5.2. On its Fedora side CUDA would mean
+  pinning to CUDA 12.9 and driver branch 580, plus an older GCC beside Fedora
+  45's gcc 16. Not worth it; the GPU is display only there, and `80-cuda`
+  stays silent because `nvcc` is absent.
+- `blava` — GTX 1050, Pascal, 6.1. Same ceiling: CUDA 12.x and the R580
+  driver branch at most.
 
 ### Windows: `Activate-Cuda`
 
@@ -292,7 +313,8 @@ Notes for the 970:
   Maxwell. Profile with Nsight Systems 2025.1.3 (bundled with 12.9) or the
   legacy `nvprof` / `nvvp`; debug with `compute-sanitizer` and `printf`.
 - CUDA on WSL 2 needs Pascal or newer, so Pengwin on `mamuska` has no usable
-  GPU; run CUDA natively on Windows there.
+  GPU; run CUDA natively on Windows there. `blava`'s GTX 1050 (Pascal) does
+  work under WSL, within the same 12.x / R580 limits.
 - Uninstalling a toolkit leaves its `vX.Y` folder (and sometimes
   `CUDA_PATH_VX_Y`) behind. Since CUDA 13.1 the installer no longer bundles the
   Windows display driver.

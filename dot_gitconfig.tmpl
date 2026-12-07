@@ -116,9 +116,6 @@
 	helper =
 	helper = !'C:/Program Files/GitHub CLI/gh.exe' auth git-credential
 
-[safe]
-	directory = %(prefix)///wsl.localhost/WLinux/home/maros/proj-wsl/scanfiles
-
 {{ else if (get .chezmoi.kernel "osrelease" | toString | lower | contains "microsoft") -}}
 # ---- WSL: Windows-side GUI tools reached through wslpath ----
 # These need `cmd` rather than `path`, because the arguments have to be
@@ -145,9 +142,6 @@
 	cmd = /mnt/c/Program\\ Files/Beyond\\ Compare\\ 5/bcomp.exe "$(wslpath -aw $LOCAL)" "$(wslpath -aw $REMOTE)" "$(wslpath -aw $BASE)" -mergeoutput="$(wslpath -aw $MERGED)"
 	trustExitCode = true
 
-[safe]
-	directory = %(prefix)///wsl.localhost/WLinux/home/maros/proj-wsl/scanfiles
-
 {{ else -}}
 # ---- Native Linux: meld as default (always present) ----
 # Beyond Compare needs no config here: git's built-in `bc` tool looks for
@@ -159,3 +153,8 @@
 [merge]
 	tool = meld
 {{ end -}}
+
+# Machine-specific settings (safe.directory for a drive only one machine has,
+# work identities, ...). Not managed by chezmoi; git ignores it if missing.
+[include]
+	path = ~/.gitconfig.local
