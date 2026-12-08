@@ -145,6 +145,21 @@ foreach ($t in 'conan','ruff','pre-commit','nvitop','mpremote','esptool','pyocd'
 for t in conan ruff pre-commit nvitop mpremote esptool pyocd platformio; do uv tool install "$t"; done
 ```
 
+The PowerShell `foreach (...)` line is a syntax error in bash (WSL/Fedora), and
+the bash `for` line does not work in PowerShell; use the one for the shell
+you are in. `conan` already being installed is fine — uv reports it and moves on.
+
+Under WSL:
+
+- **USB tools need the device passed through.** `esptool`, `pyocd`, `mpremote`
+  and `pio upload` only see a board after it is attached with `usbipd` (as for
+  the RTL-SDR, see *RTL-SDR*); it then appears as `/dev/ttyUSB*` or
+  `/dev/ttyACM*`. On "permission denied", join the `dialout` group once —
+  `sudo usermod -aG dialout $USER` — and restart the WSL shell.
+- **`nvitop` needs a GPU that CUDA on WSL supports** (Pascal or newer). On
+  `mamuska` (GTX 970, Maxwell) run it on the Windows side; under WSL on `masina`
+  and `blava` it works.
+
 Check and maintain:
 
 ```sh
