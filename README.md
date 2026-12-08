@@ -241,10 +241,15 @@ and deliberately not in this repo.
 ## Cross toolchains (~/x-tools, not managed by chezmoi)
 
 - `arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi` — official Arm Developer
-  tarball (Arm GNU Toolchain, formerly "GNU Arm Embedded Toolchain")
-- `avr-gcc-15.2.0-x64-linux` — Zak Kemble's builds,
-  github.com/ZakKemble/avr-gcc-build
-  (avr-gcc 15.2.0, binutils 2.45, avr-libc 2.2.1, gdb 16.3)
+  tarball (Arm GNU Toolchain, formerly "GNU Arm Embedded Toolchain"), from
+  https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
+  (pick *x86_64 Linux hosted → AArch32 bare-metal target (arm-none-eabi)*)
+- `avr-gcc-16.1.0-x64-linux` — Zak Kemble's builds, release v16.1.0-1
+  (avr-gcc 16.1.0, binutils 2.46.1, avr-libc 2.3.2, gdb 17.2):
+  https://github.com/ZakKemble/avr-gcc-build/releases/download/v16.1.0-1/avr-gcc-16.1.0-x64-linux.tar.bz2.
+  Newer releases: https://github.com/ZakKemble/avr-gcc-build/releases
+  (pick the `x64-linux` archive). Replaced 15.2.0; on upgrade change the path
+  and `compiler.version` in `dot_conan2/profiles/private_avr`.
 
 Both are x86_64 Linux prebuilts, relocatable, extracted into `~/x-tools`.
 Referenced by `dot_bashrc.d/40-dev` (PATH) and `dot_conan2/profiles/*`
@@ -252,6 +257,26 @@ Referenced by `dot_bashrc.d/40-dev` (PATH) and `dot_conan2/profiles/*`
 directory across rather than re-download — the Conan profiles pin
 `compiler.version`, so a different build of the same version would silently
 fragment the package cache.
+
+Installing / upgrading avr-gcc on an x86_64 Linux box:
+
+```bash
+mkdir -p ~/x-tools && cd ~/x-tools
+curl -LO https://github.com/ZakKemble/avr-gcc-build/releases/download/v16.1.0-1/avr-gcc-16.1.0-x64-linux.tar.bz2
+tar xjf avr-gcc-16.1.0-x64-linux.tar.bz2      # -> avr-gcc-16.1.0-x64-linux/
+rm avr-gcc-16.1.0-x64-linux.tar.bz2
+chezmoi apply                                 # profile path + compiler.version=16
+~/x-tools/avr-gcc-16.1.0-x64-linux/bin/avr-gcc --version
+conan profile show -pr atmega328p             # must resolve without errors
+```
+
+If `conan profile show` rejects `compiler.version=16`, the installed Conan's
+`settings.yml` predates GCC 16: `uv tool upgrade conan`, or add `16` under
+`gcc.version` in `~/.conan2/settings_user.yml`. The new version changes every AVR
+package ID, so the first `conan install` rebuilds from source. Keep the previous
+`avr-gcc-*` directory until something built with the new one has been flashed;
+rolling back is swapping the two `tc` lines and `compiler.version` in
+`private_avr`.
 
 `arm-none-eabi-gdb-py` links against `libpython3.8` (Arm still builds on Ubuntu
 20.04) and will not run on current Fedora. Plain `arm-none-eabi-gdb` is fine;
