@@ -596,6 +596,12 @@ exists, remove it:
   second drive, a network share, or a WSL path reached from Windows. An entry
   naming a drive only one machine has belongs in `~/.gitconfig.local` behind an
   `[include]`, not in the template.
+- **`commit.cleanup = strip`** (in `.gitconfig`). `git commit --no-edit` to
+  finish a merge otherwise keeps git's `# Please enter a commit message…`
+  instruction text in the message — it happened once and needed an
+  `--amend` + `push --force-with-lease`. With `strip`, `#` lines are always
+  removed, so never start a message line with `#`. `git merge --continue` is
+  the other clean way to finish a merge.
 
 ### ssh
 

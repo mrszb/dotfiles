@@ -75,6 +75,13 @@
 [init]
 	defaultBranch = main
 
+# Strip '#' comment lines from every commit message, also with --no-edit and -m.
+# Without it, `git commit --no-edit` during a merge keeps git's instruction
+# text in the message. Side effect: a message line starting with '#' (e.g. an
+# issue reference "#12 ...") is dropped too -- start such lines with text.
+[commit]
+	cleanup = strip
+
 {{ if ne .chezmoi.os "windows" -}}
 [credential]
 	helper = store
