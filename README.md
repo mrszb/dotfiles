@@ -156,9 +156,11 @@ Under WSL:
   the RTL-SDR, see *RTL-SDR*); it then appears as `/dev/ttyUSB*` or
   `/dev/ttyACM*`. On "permission denied", join the `dialout` group once —
   `sudo usermod -aG dialout $USER` — and restart the WSL shell.
-- **`nvitop` needs a GPU that CUDA on WSL supports** (Pascal or newer). On
-  `mamuska` (GTX 970, Maxwell) run it on the Windows side; under WSL on `masina`
-  and `blava` it works.
+- **`nvitop` works under WSL on every machine, `mamuska` included.** It reads
+  the GPU through NVML (the library behind `nvidia-smi`), which the Windows
+  driver exposes to WSL even for the Maxwell GTX 970. What WSL does not support
+  on `mamuska` is *running* CUDA code — that needs Pascal or newer — so
+  `nvitop` can watch the 970 from WSL while CUDA work itself runs on Windows.
 
 Check and maintain:
 
