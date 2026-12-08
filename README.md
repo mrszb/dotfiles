@@ -158,9 +158,8 @@ Under WSL:
   `sudo usermod -aG dialout $USER` — and restart the WSL shell.
 - **`nvitop` works under WSL on every machine, `mamuska` included.** It reads
   the GPU through NVML (the library behind `nvidia-smi`), which the Windows
-  driver exposes to WSL even for the Maxwell GTX 970. What WSL does not support
-  on `mamuska` is *running* CUDA code — that needs Pascal or newer — so
-  `nvitop` can watch the 970 from WSL while CUDA work itself runs on Windows.
+  driver passes through to WSL. CUDA itself also runs on `mamuska`'s 970 under
+  WSL, unofficially — see *CUDA*.
 
 Check and maintain:
 
@@ -468,9 +467,29 @@ Notes for the 970:
 - Nsight Compute never supported pre-Volta GPUs and Nsight VSE 2025.3+ dropped
   Maxwell. Profile with Nsight Systems 2025.1.3 (bundled with 12.9) or the
   legacy `nvprof` / `nvvp`; debug with `compute-sanitizer` and `printf`.
-- CUDA on WSL 2 needs Pascal or newer, so Pengwin on `mamuska` has no usable
-  GPU; run CUDA natively on Windows there. `blava`'s GTX 1050 (Pascal) does
-  work under WSL, within the same 12.x / R580 limits.
+- **CUDA on WSL 2 works on `mamuska`'s GTX 970**, although NVIDIA documents
+  WSL support only for Pascal and newer. Verified 2026-12-08 with the R580
+  driver (CUDA 13.0 driver API) in Pengwin: `cuInit` and a context succeed, and
+  CuPy (`cupy-cuda12x`, CUDA 12.9 runtime from pip) compiles and runs kernels
+  for `sm_52` with correct results. Unsupported means it may break with a
+  driver update; native Windows stays the dependable path. The usual limits
+  still apply — CUDA 12.x, `sm_52` — and `blava`'s GTX 1050 (Pascal) works
+  under WSL officially.
+- **Never install a Linux NVIDIA driver inside WSL** (Debian `libcuda1`,
+  `nvidia-driver`, `nvidia-kernel-dkms`, `nvidia-smi`, or `nvidia-cuda-toolkit`,
+  which pulls them in). WSL gets `libcuda.so.1` and `nvidia-smi` from the
+  Windows driver in `/usr/lib/wsl/lib`; a distro copy shadows it for some
+  programs and they report `no CUDA-capable device`. Check with
+  `ldconfig -p | grep 'libcuda\.so'` — only `/usr/lib/wsl/lib` may appear.
+  Pengwin on `mamuska` had Debian's 550 driver and CUDA 12.4 toolkit; both were
+  purged. For CUDA in Python use pip wheels via uv; for `nvcc` in WSL use
+  NVIDIA's toolkit-only package (no driver).
+- Quick CUDA check in WSL (driver API, no toolkit needed):
+  `python3 -c "import ctypes; print(ctypes.CDLL('libcuda.so.1').cuInit(0))"`
+  prints `0` when CUDA works, `100` for "no device". Testing CuPy needs a real
+  venv (`uv venv && uv pip install 'cupy-cuda12x[ctk]'`): under
+  `uv run --with …` it cannot find the CUDA headers and fails with
+  `Failed to find CUDA headers`.
 - Uninstalling a toolkit leaves its `vX.Y` folder (and sometimes
   `CUDA_PATH_VX_Y`) behind. Since CUDA 13.1 the installer no longer bundles the
   Windows display driver.
