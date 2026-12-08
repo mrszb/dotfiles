@@ -38,9 +38,10 @@ fi
 
 # User PATH additions (deduped; safe in nested shells)
 for _p in "$HOME/bin" "$HOME/.local/bin"; do
+	[ -d "$_p" ] || continue
 	case ":$PATH:" in
 		*":$_p:"*) ;;
-		*) [ -d "$_p" ] && PATH="$_p:$PATH" ;;
+		*) PATH="$_p:$PATH" ;;
 	esac
 done
 unset _p
