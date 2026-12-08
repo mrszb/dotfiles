@@ -83,11 +83,11 @@ anything local worth keeping; a `chrome-safe` alias turned up this way on
 
 ```sh
 # Fedora
-sudo dnf install vim tree nmap meld gitk tig
+sudo dnf install vim tree nmap meld gitk tig bzip2 xz
 
 # Debian / Ubuntu / Pengwin / Pi OS  (gitk ships separately from git)
 sudo apt update
-sudo apt install -y vim tree nmap meld gitk tig
+sudo apt install -y vim tree nmap meld gitk tig bzip2 xz-utils
 ```
 
 ```sh
@@ -101,7 +101,8 @@ conan profile detect             # writes the untracked default profile
 curl -s https://ohmyposh.dev/install.sh | bash -s -- -d ~/.local/bin
 ```
 
-`vim` matters more than it looks: `00-editors` falls back to it, and both
+`bzip2` and `xz` unpack the cross-toolchain tarballs (`tar xjf` / `tar xJf`);
+minimal images such as Pengwin lack `bzip2`. `vim` matters more than it looks: `00-editors` falls back to it, and both
 Fedora minimal and Pi OS ship only `vi`. `meld` is the Linux default
 `diff.tool` in `.gitconfig`; `tree` and `nmap` back `10-aliases` and `findpi`.
 
@@ -347,8 +348,8 @@ Installing / upgrading the Arm toolchain on an x86_64 Linux box:
 ```bash
 mkdir -p ~/x-tools && cd ~/x-tools
 curl -LO https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/15.3.rel2/arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz
-tar xJf arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz   # -> arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi/
-rm arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz
+tar xJf arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz \
+  && rm arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz   # -> arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi/
 chezmoi apply                                 # profile path -> 15.3.rel2
 ~/x-tools/arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi/bin/arm-none-eabi-gcc --version
 conan profile show -pr cortex-m4              # must resolve without errors
@@ -369,8 +370,8 @@ Installing / upgrading avr-gcc on an x86_64 Linux box:
 ```bash
 mkdir -p ~/x-tools && cd ~/x-tools
 curl -LO https://github.com/ZakKemble/avr-gcc-build/releases/download/v16.1.0-1/avr-gcc-16.1.0-x64-linux.tar.bz2
-tar xjf avr-gcc-16.1.0-x64-linux.tar.bz2      # -> avr-gcc-16.1.0-x64-linux/
-rm avr-gcc-16.1.0-x64-linux.tar.bz2
+tar xjf avr-gcc-16.1.0-x64-linux.tar.bz2 \
+  && rm avr-gcc-16.1.0-x64-linux.tar.bz2      # -> avr-gcc-16.1.0-x64-linux/
 chezmoi apply                                 # profile path + compiler.version=16
 ~/x-tools/avr-gcc-16.1.0-x64-linux/bin/avr-gcc --version
 conan profile show -pr atmega328p             # must resolve without errors
