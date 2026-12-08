@@ -465,6 +465,8 @@ function Show-Help {
             @{ Command = 'vsdev';             Name = 'vsdev';       Description = 'Load Visual Studio developer shell' }
             @{ Command = 'Activate-Cuda [ver]'; Name = 'Activate-Cuda';   Description = 'Activate an installed CUDA Toolkit (tab-completes versions)' }
             @{ Command = 'Get-CudaToolkit';     Name = 'Get-CudaToolkit'; Description = 'List installed CUDA Toolkits' }
+            @{ Command = 'uv ...';              Name = 'uv';              Description = 'uv wrapper: applies the project''s .cuda-flavour (cu12/cu13) via UV_NO_GROUP' }
+            @{ Command = 'Show-CudaFlavour';    Name = 'Show-CudaFlavour'; Description = 'Show which CUDA group uv uses in this project' }
         )
 
         'Network & Remote' = @(
@@ -1741,13 +1743,20 @@ function uvsync {
   $venv   = Join-Path $env:USERPROFILE "venvs\$proj"
   $argList = @("sync") + $Args
 
+  $envVars = @{
+    "UV_PROJECT_ENVIRONMENT" = $venv
+    "PATH" = $env:PATH
+  }
+  # Start-Process bypasses the `uv` wrapper function, so apply .cuda-flavour here too.
+  if (Get-Command Get-CudaFlavourNoGroup -ErrorAction SilentlyContinue) {
+    $flavour = Get-CudaFlavourNoGroup -UvArgs $argList
+    if ($flavour -and $flavour.NoGroup) { $envVars["UV_NO_GROUP"] = $flavour.NoGroup }
+  }
+
   Start-Process -FilePath "uv" `
     -ArgumentList $argList `
     -NoNewWindow -Wait -WorkingDirectory (Get-Location) `
-    -Environment @{
-      "UV_PROJECT_ENVIRONMENT" = $venv
-      "PATH" = $env:PATH
-    }
+    -Environment $envVars
 }
 
 function Cut-Audio {
@@ -2025,6 +2034,13 @@ function Activate-Cuda {
         }
     }
 }
+
+
+# uv wrapper: per-project .cuda-flavour (cu12 / cu13) -> UV_NO_GROUP for that call.
+# Defines `uv`, `Show-CudaFlavour` and `Get-CudaFlavourNoGroup`. See README, "CUDA".
+$uvCudaScript = Join-Path $PSScriptRoot 'uv-cuda.ps1'
+if (Test-Path -LiteralPath $uvCudaScript) { . $uvCudaScript }
+Remove-Variable -Name uvCudaScript -ErrorAction SilentlyContinue
 
 
 # Cleanup #7: finish startup timer after the profile has been evaluated.

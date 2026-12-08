@@ -343,6 +343,40 @@ Notes for the 970:
   `CUDA_PATH_VX_Y`) behind. Since CUDA 13.1 the installer no longer bundles the
   Windows display driver.
 
+### Windows: per-project CUDA flavour for uv (`uv-cuda.ps1`)
+
+Some projects (e.g. `cvlab`) carry two conflicting uv dependency groups, `cu12`
+and `cu13`, and each machine must switch one off. uv only offers `--no-group` /
+`UV_NO_GROUP` for that, and `UV_NO_GROUP` must **not** be set machine-wide: uv
+applies it to every project, and one without that group fails with
+`Group 'cu13' is not defined in the project's dependency-groups table`. uv has no
+per-project local config for it either (`uv.toml` rejects `default-groups` and
+`no-group`).
+
+`Documents/PowerShell/uv-cuda.ps1`, dot-sourced by the profile, solves that:
+
+- Each such project gets a git-ignored, one-line **`.cuda-flavour`** next to its
+  `pyproject.toml`, naming the group to keep: `cu12` on `mamuska` and `blava`,
+  `cu13` on `masina`.
+- A **`uv` function** shadows `uv.exe`. Per call it finds the project (nearest
+  `pyproject.toml`, honouring `--directory` / `--project`), reads `.cuda-flavour`,
+  and sets `UV_NO_GROUP` to every other `cuNN` group in `[dependency-groups]` for
+  that call only. Without a `.cuda-flavour` it clears `UV_NO_GROUP`, so other
+  projects are untouched.
+- `uvsync` starts `uv` through `Start-Process` (which bypasses functions), so it
+  applies the same rule itself.
+
+| Command | What it does |
+|---|---|
+| `uv …` | uv with the project's `.cuda-flavour` applied. |
+| `Show-CudaFlavour` | Shows the group `uv` keeps here and the resulting `UV_NO_GROUP`. |
+| `Get-Command uv` | Should report a `Function`; `uv.exe` itself is reached via the wrapper. |
+
+Outside this profile (cmd, VS Code tasks, bash under WSL / Fedora) pass the choice
+explicitly, e.g. `uv sync --no-group cu13`. If an old machine-wide `UV_NO_GROUP`
+exists, remove it:
+`[Environment]::SetEnvironmentVariable("UV_NO_GROUP", $null, "User")`.
+
 ## Gotchas
 
 ### chezmoi
