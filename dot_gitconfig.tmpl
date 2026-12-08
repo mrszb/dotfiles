@@ -60,7 +60,7 @@
 {{- if eq .chezmoi.os "windows" }}
 	autocrlf = true
 {{- else }}
-	autocrlf = false
+	autocrlf = input
 {{- end }}
 
 [pull]
@@ -86,7 +86,18 @@
 [credential]
 	helper = store
 
+# GitHub CLI for GitHub hosts; the empty value resets the list so `store`
+# doesn't also fire. `store` stays the helper for every other host.
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential
+
+[credential "https://gist.github.com"]
+	helper =
+	helper = !gh auth git-credential
+
 {{ end -}}
+
 # ============================================================
 # Platform-specific diff/merge tools
 # ============================================================
