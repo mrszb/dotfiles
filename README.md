@@ -240,10 +240,13 @@ and deliberately not in this repo.
 
 ## Cross toolchains (~/x-tools, not managed by chezmoi)
 
-- `arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi` — official Arm Developer
+- `arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi` — official Arm Developer
   tarball (Arm GNU Toolchain, formerly "GNU Arm Embedded Toolchain"), from
-  https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
-  (pick *x86_64 Linux hosted → AArch32 bare-metal target (arm-none-eabi)*)
+  https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads, section
+  *Linux hosted cross toolchains → x86_64 Linux hosted*, file
+  `arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz`
+  (direct: https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/15.3.rel2/arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz).
+  Replaced 15.2.rel1.
 - `avr-gcc-16.1.0-x64-linux` — Zak Kemble's builds, release v16.1.0-1
   (avr-gcc 16.1.0, binutils 2.46.1, avr-libc 2.3.2, gdb 17.2):
   https://github.com/ZakKemble/avr-gcc-build/releases/download/v16.1.0-1/avr-gcc-16.1.0-x64-linux.tar.bz2.
@@ -257,6 +260,43 @@ Referenced by `dot_bashrc.d/40-dev` (PATH) and `dot_conan2/profiles/*`
 directory across rather than re-download — the Conan profiles pin
 `compiler.version`, so a different build of the same version would silently
 fragment the package cache.
+
+Which Arm package: `arm-none-eabi` is the 32-bit **bare-metal** target —
+Cortex-M / Cortex-R firmware, what the `arm-none-eabi` and `cortex-m4` Conan
+profiles use. The others in the same table are not for that:
+
+| package suffix | target |
+|---|---|
+| `arm-none-eabi` | **AArch32 bare-metal** (Cortex-M/R, no OS) — the one used here |
+| `arm-none-linux-gnueabihf` | AArch32 Linux user space, hard float (32-bit Pi OS, Allwinner A33…) |
+| `aarch64-none-elf` | AArch64 bare-metal (Cortex-A without an OS) |
+| `aarch64-none-linux-gnu` | AArch64 Linux user space (64-bit Pi OS…) |
+| `aarch64_be-none-linux-gnu` | AArch64 Linux, big-endian |
+
+The `x86_64-` part is the **host** (the build machine); `aarch64-` host builds
+exist for running the compiler on an Arm box.
+
+Installing / upgrading the Arm toolchain on an x86_64 Linux box:
+
+```bash
+mkdir -p ~/x-tools && cd ~/x-tools
+curl -LO https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/15.3.rel2/arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz
+tar xJf arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz   # -> arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi/
+rm arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi.tar.xz
+chezmoi apply                                 # profile path -> 15.3.rel2
+~/x-tools/arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi/bin/arm-none-eabi-gcc --version
+conan profile show -pr cortex-m4              # must resolve without errors
+```
+
+For another release replace every `15.3.rel2` in the block (the URL contains it
+twice), and the path in `private_arm-none-eabi`. Arm serves the files from its GitLab package registry; if the URL stops
+working, copy the link from the downloads page — Arm has moved hosts before.
+The `.sha256asc` link next to the file on that page gives the checksum
+(`sha256sum -c <file>.sha256asc`).
+
+`compiler.version` stays `15` (same GCC major), so existing Conan packages are
+reused rather than rebuilt. Rolling back is swapping the two `tc` lines in
+`private_arm-none-eabi`.
 
 Installing / upgrading avr-gcc on an x86_64 Linux box:
 

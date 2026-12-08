@@ -1,7 +1,8 @@
-{% set tc = os.getenv("HOME") + "/x-tools/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi" %}
+#{% set tc = os.getenv("HOME") + "/x-tools/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi" %}
+{% set tc = os.getenv("HOME") + "/x-tools/arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-eabi" %}
 {% set prefix = tc + "/bin/arm-none-eabi-" %}
 
-# Base profile for the Arm GNU Toolchain 15.2.rel1 (arm-none-eabi) in ~/x-tools.
+# Base profile for the Arm GNU Toolchain 15.3.rel2 (arm-none-eabi) in ~/x-tools.
 # Do not use directly for a build -- it sets no -mcpu. Include it from a
 # per-target profile (see cortex-m4) that adds the MCU flags.
 
