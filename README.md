@@ -114,6 +114,56 @@ Also needed, per machine and per platform:
 - `~/.config/chezmoi/chezmoi.toml` on Windows, for the editor
 - `~/x-tools`, tarred across from another x86_64 Linux box
 
+## uv tools
+
+Command-line tools that are used across projects are installed with
+`uv tool install` on every machine (Windows, WSL, Fedora): each gets its own
+isolated environment, the launcher lands in `~/.local/bin`, and one command
+upgrades them all. Libraries a project imports stay in that project's
+`pyproject.toml`; tools needed only now and then run with `uvx <tool>` instead.
+
+| tool | command(s) | for |
+|---|---|---|
+| `conan` | `conan` | C/C++ packages; the cross profiles in `dot_conan2/` |
+| `ruff` | `ruff` | Python lint + format |
+| `pre-commit` | `pre-commit` | git hooks |
+| `nvitop` | `nvitop` | interactive GPU monitor (a better `nvidia-smi`) |
+| `mpremote` | `mpremote` | MicroPython boards: REPL, file copy, run |
+| `esptool` | `esptool` | flash / read ESP32 and ESP8266 |
+| `pyocd` | `pyocd` | flash / debug Cortex-M over CMSIS-DAP / ST-Link |
+| `platformio` | `pio`, `platformio` | PlatformIO builds, upload, serial monitor |
+
+Install (or re-install on a new machine):
+
+```powershell
+# Windows
+foreach ($t in 'conan','ruff','pre-commit','nvitop','mpremote','esptool','pyocd','platformio') { uv tool install $t }
+```
+
+```sh
+# Linux / WSL
+for t in conan ruff pre-commit nvitop mpremote esptool pyocd platformio; do uv tool install "$t"; done
+```
+
+Check and maintain:
+
+```sh
+uv tool list                 # what is installed, with versions and executables
+uv tool upgrade --all        # update every tool
+uv tool update-shell         # if ~/.local/bin is not on PATH yet
+```
+
+On Windows `Get-Command <tool> -All` (on Linux `type -a <tool>`) should show a
+single entry, in `~/.local/bin`. Anything else on PATH with the same name — a
+`pip install`, a winget / Chocolatey / MSI install — shadows or is shadowed by
+the uv tool; remove it.
+
+Never `pip install` a tool into the `~/.local/bin/python3` shim or another
+shared interpreter: when that Python is upgraded the packages vanish but the
+launcher stays, and the tool dies with `ModuleNotFoundError` (this is how
+`conan` broke on Pengwin). `uv tool install --reinstall <tool>` repairs a uv
+tool whose interpreter went away.
+
 ## Day to day
 
 ```sh
@@ -552,9 +602,10 @@ exists, remove it:
   distro. On the Fedora boxes the opposite holds, since GNOME Terminal is
   itself a Linux program — and it caches the font list at startup, so a newly
   installed font shows as boxes until every window is closed.
-- `conan` on Windows is the standalone Scooter-style installer in
-  `C:\Program Files\Conan\conan`, not a uv tool. On Linux it is
-  `uv tool install conan`.
+- `conan` is a uv tool on Windows too (see *uv tools*). The old JFrog
+  installer copies (winget `JFrog.Conan`, Chocolatey `conan`, in
+  `C:\Program Files\Conan\conan`) were removed; if one reappears, uninstall
+  it so only `~\.local\bin\conan.exe` is on PATH.
 
 ### Misc
 
