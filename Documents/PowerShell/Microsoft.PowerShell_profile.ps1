@@ -475,7 +475,7 @@ function Show-Help {
         'Network & Remote' = @(
             @{ Command = 'ssh-copy-id <host>'; Name = 'ssh-copy-id';  Description = 'Install SSH public key on remote host' }
             @{ Command = 'wake <machine>';     Name = 'wake';         Description = 'Wake a known machine by name (cube, blava, mamuska)' }
-            @{ Command = 'wake_on_lan <mac>';  Name = 'wake_on_lan';  Description = 'Send Wake-on-LAN packet' }
+            @{ Command = 'wake_on_lan <mac>';  Name = 'wake_on_lan';  Description = 'Send WoL packet; -Broadcast <ip> -Port <n> optional (default: LAN subnet broadcast, port 9)' }
             @{ Command = 'Share-RTLSDR';       Name = 'Share-RTLSDR'; Description = 'Share RTL-SDR device' }
         )
 
@@ -572,24 +572,66 @@ function sha1    { Get-FileHash -Algorithm SHA1 $args }
 function sha256  { Get-FileHash -Algorithm SHA256 $args }
 
 # ░░ WAKE-ON-LAN
+# Sends a magic packet. Without -Broadcast it sends to the subnet broadcast
+# address of every up, non-virtual IPv4 interface that has a default gateway,
+# so it doesn't get lost on a Hyper-V/WSL/Docker/VPN adapter the way a
+# 255.255.255.255 broadcast can.
+#   wake_on_lan 38:43:7D:B3:2B:2C
+#   wake_on_lan 38:43:7D:B3:2B:2C -Broadcast 192.168.1.255 -Port 7
 function wake_on_lan {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [ValidatePattern('^(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$')]
-        [string]$Mac
+        [string]$Mac,
+
+        [string[]]$Broadcast,
+
+        [ValidateRange(1, 65535)]
+        [int]$Port = 9
     )
 
     $macBytes = $Mac -split '[:-]' | ForEach-Object { [byte]"0x$_" }
     [byte[]]$packet = (,0xFF * 6) + ($macBytes * 16)
-    $udp = [System.Net.Sockets.UdpClient]::new()
 
-    try {
-        $udp.Connect([System.Net.IPAddress]::Broadcast, 7)
-        [void]$udp.Send($packet, $packet.Length)
+    if (-not $Broadcast) {
+        $nics = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object {
+            $_.OperationalStatus -eq 'Up' -and
+            $_.NetworkInterfaceType.ToString() -notin 'Loopback', 'Tunnel' -and
+            $_.Description -notmatch 'Hyper-V|vEthernet|VirtualBox|VMware|WSL|Docker|\bTAP\b|WireGuard|Tailscale|ZeroTier' -and
+            $_.Name -notmatch '^(vEthernet|docker|veth|br-|virbr|tailscale|zt|wg)'
+        }
+
+        $Broadcast = foreach ($nic in $nics) {
+            $ipProps = $nic.GetIPProperties()
+            $hasGateway = $ipProps.GatewayAddresses | Where-Object {
+                $_.Address.AddressFamily -eq 'InterNetwork' -and -not $_.Address.Equals([System.Net.IPAddress]::Any)
+            }
+            if (-not $hasGateway) { continue }
+
+            foreach ($ua in $ipProps.UnicastAddresses) {
+                if ($ua.Address.AddressFamily -ne 'InterNetwork' -or -not $ua.IPv4Mask) { continue }
+                $ip   = $ua.Address.GetAddressBytes()
+                $mask = $ua.IPv4Mask.GetAddressBytes()
+                $bc   = for ($i = 0; $i -lt 4; $i++) { $ip[$i] -bor (-bnot $mask[$i] -band 0xFF) }
+                ([System.Net.IPAddress]::new([byte[]]$bc)).ToString()
+            }
+        }
+
+        $Broadcast = @($Broadcast | Select-Object -Unique)
+        if (-not $Broadcast) { $Broadcast = @('255.255.255.255') }
     }
-    finally {
-        $udp.Dispose()
+
+    foreach ($addr in $Broadcast) {
+        $udp = [System.Net.Sockets.UdpClient]::new()
+        try {
+            $udp.EnableBroadcast = $true
+            [void]$udp.Send($packet, $packet.Length, $addr, $Port)
+            Write-Host "WoL $Mac -> ${addr}:$Port"
+        }
+        finally {
+            $udp.Dispose()
+        }
     }
 }
 
@@ -1685,8 +1727,13 @@ function poetryadd
 function wake
 {
     param (
+        [Parameter(Mandatory)]
         [String]
-        $MachineName
+        $MachineName,
+
+        [string[]]$Broadcast,
+
+        [int]$Port = 9
     )
 
     $macs = @{
@@ -1707,9 +1754,16 @@ function wake
         # MACS[masina]=04:D9:F5:84:67:4F
     }
 
-    Write-Host $MachineName $macs[$MachineName]
-    #wolcmd $macs[$MachineName] 192.168.1.101 255.255.255.0 9
-    wake_on_lan($macs[$MachineName])
+    $mac = $macs[$MachineName]
+    if (-not $mac) {
+        Write-Error "Unknown machine '$MachineName'. Known: $($macs.Keys -join ', '). For a MAC address use wake_on_lan."
+        return
+    }
+
+    Write-Host $MachineName $mac
+    $wolArgs = @{ Mac = $mac; Port = $Port }
+    if ($Broadcast) { $wolArgs.Broadcast = $Broadcast }
+    wake_on_lan @wolArgs
 }
 
 function Clear-NotebookOutput {
