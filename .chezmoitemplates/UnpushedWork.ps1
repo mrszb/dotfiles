@@ -13,7 +13,8 @@
 # call per remote) instead of guessing offline. The offline guess flags tags on
 # commits no fetched remote branch contains, so upstream clones (buildroot) show
 # old release tags, and it misses an unpushed tag on an already-pushed commit.
-# Tag names are in .UnpushedTags either way.
+# Tag names are in .UnpushedTags either way; when a remote can't be reached,
+# git's error is in .TagCheckError (`unpushed -CheckRemoteTags | ? TagCheckError | fl Name, TagCheckError`).
 function Get-UnpushedWork {
     [CmdletBinding()]
     param(
@@ -59,6 +60,7 @@ function Get-UnpushedWork {
             $flags = @()
             $ign   = @()
             $tags  = @()
+            $tagErrors = @()
             $bytes = [long]0
 
             if (-not (Test-Path (Join-Path $p '.git'))) {
@@ -74,8 +76,16 @@ function Get-UnpushedWork {
                 if ($CheckRemoteTags -and $remotes) {
                     $remoteTags = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
                     foreach ($r in $remotes) {
-                        $out = git -C $p ls-remote --tags --refs $r 2>$null
-                        if ($LASTEXITCODE -eq 0) {
+                        # 2>&1 keeps git's error text (as ErrorRecords) for TagCheckError.
+                        $raw = @(git -C $p ls-remote --tags --refs $r 2>&1)
+                        $out = $raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }
+                        if ($LASTEXITCODE -ne 0) {
+                            $msg = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } |
+                                    ForEach-Object { "$_".Trim() } | Where-Object { $_ }) -join ' '
+                            if (-not $msg) { $msg = "git exited with code $LASTEXITCODE" }
+                            $tagErrors += "${r}: $msg"
+                        }
+                        else {
                             $checkedRemote = $true
                             foreach ($line in $out) {
                                 $tagName = ($line -split "`t")[1] -replace '^refs/tags/', ''
@@ -132,6 +142,7 @@ function Get-UnpushedWork {
                 IgnoredBytes = $bytes
                 IgnoredItems = $ign
                 UnpushedTags = $tags
+                TagCheckError = $tagErrors -join '; '
                 FullName     = $p
             }
         }

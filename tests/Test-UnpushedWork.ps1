@@ -115,6 +115,18 @@ foreach ($mode in $runs.Keys) {
     }
 }
 
+# git's error text for an unreachable remote, and nothing for a reachable one.
+$total++
+$badErr  = ($runs['-CheckRemoteTags'].Rows | Where-Object Name -eq 'badremote').TagCheckError
+$goodErr = ($runs['-CheckRemoteTags'].Rows | Where-Object Name -eq 'clean').TagCheckError
+if ($badErr -like 'origin: *' -and -not $goodErr) {
+    Write-Host "PASS  TagCheckError explains badremote" -ForegroundColor Green
+}
+else {
+    $failed++
+    Write-Host "FAIL  TagCheckError: badremote '$badErr', clean '$goodErr'" -ForegroundColor Red
+}
+
 # The tag names themselves, not just the flag.
 $total++
 $tagNames = ($runs['-CheckRemoteTags'].Rows | Where-Object Name -eq 'tagonly').UnpushedTags -join ','
