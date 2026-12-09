@@ -135,6 +135,7 @@ upgrades them all. Libraries a project imports stay in that project's
 | tool | command(s) | for |
 |---|---|---|
 | `conan` | `conan` | C/C++ packages; the cross profiles in `dot_conan2/` |
+| `cmake` | `cmake`, `ctest`, `cpack` (+ `ccmake` on Linux) | CMake — same version on every machine |
 | `ruff` | `ruff` | Python lint + format |
 | `pre-commit` | `pre-commit` | git hooks |
 | `nvitop` | `nvitop` | interactive GPU monitor (a better `nvidia-smi`) |
@@ -147,12 +148,12 @@ Install (or re-install on a new machine):
 
 ```powershell
 # Windows
-foreach ($t in 'conan','ruff','pre-commit','nvitop','mpremote','esptool','pyocd','platformio') { uv tool install $t }
+foreach ($t in 'conan','cmake','ruff','pre-commit','nvitop','mpremote','esptool','pyocd','platformio') { uv tool install $t }
 ```
 
 ```sh
 # Linux / WSL
-for t in conan ruff pre-commit nvitop mpremote esptool pyocd platformio; do uv tool install "$t"; done
+for t in conan cmake ruff pre-commit nvitop mpremote esptool pyocd platformio; do uv tool install "$t"; done
 ```
 
 The PowerShell `foreach (...)` line is a syntax error in bash (WSL/Fedora), and
@@ -183,6 +184,14 @@ On Windows `Get-Command <tool> -All` (on Linux `type -a <tool>`) should show a
 single entry, in `~/.local/bin`. Anything else on PATH with the same name — a
 `pip install`, a winget / Chocolatey / MSI install — shadows or is shadowed by
 the uv tool; remove it.
+
+`cmake` replaced Chocolatey's on Windows (`choco uninstall cmake cmake.install`).
+Its PyPI build has no `cmake-gui`. Windows searches the *system* PATH before
+the user PATH, so a leftover `C:\Program Files\CMake\bin` there beats
+`~\.local\bin` — remove it if `Get-Command cmake -All` still lists it. Visual
+Studio's developer shell (`vsdev`) prepends VS's own bundled CMake. On Linux
+the uv copy wins over apt / snap ones, which `40-dev`'s `cmake-apt` /
+`cmake-snap` aliases still reach.
 
 Never `pip install` a tool into the `~/.local/bin/python3` shim or another
 shared interpreter: when that Python is upgraded the packages vanish but the
