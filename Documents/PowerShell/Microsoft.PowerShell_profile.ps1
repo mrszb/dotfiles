@@ -464,7 +464,7 @@ function Show-Help {
             @{ Command = 'Add-AppPath <app>'; Name = 'Add-AppPath'; Description = 'Add a development tool to PATH' }
             @{ Command = 'jupytercode';       Name = 'jupytercode'; Description = 'Open Jupyter code environment' }
             @{ Command = 'uvsync';            Name = 'uvsync';      Description = 'Sync Python environment with uv' }
-            @{ Command = 'vsdev';             Name = 'vsdev';       Description = 'Load Visual Studio developer shell' }
+            @{ Command = 'vsdev';             Name = 'vsdev';       Description = 'Load Visual Studio developer shell (newest, or -Version 2022 / -Arch x86)' }
             @{ Command = 'Activate-Cuda [ver]'; Name = 'Activate-Cuda';   Description = 'Activate an installed CUDA Toolkit (tab-completes versions)' }
             @{ Command = 'Get-CudaToolkit';     Name = 'Get-CudaToolkit'; Description = 'List installed CUDA Toolkits' }
             @{ Command = 'uv ...';              Name = 'uv';              Description = 'uv wrapper: applies the project''s .cuda-flavour (cu12/cu13) via UV_NO_GROUP' }
@@ -1151,7 +1151,46 @@ Devenv proj.sln /Build "Release|x86"
 }
 
 function vsdev {
-    & "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+    # Loads the Visual Studio developer environment (cl, link, msbuild, Windows SDK)
+    # into the current shell. Finds the newest VS install (any edition/version,
+    # including Build Tools) via vswhere, so it works on every machine.
+    #   vsdev                  newest installed VS
+    #   vsdev -Version 2022    a specific VS (year 2017/2019/2022/2026 or major 15-18)
+    #   vsdev -Arch x86        32-bit target tools
+    param(
+        [int]$Version,
+        [ValidateSet('amd64', 'x86', 'arm64')]
+        [string]$Arch
+    )
+    $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+    if (-not $Arch) { $Arch = $hostArch }
+
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (-not (Test-Path -LiteralPath $vswhere)) {
+        Write-Warning 'vswhere.exe not found - is Visual Studio installed?'
+        return
+    }
+
+    $vswhereArgs = @('-latest', '-prerelease', '-products', '*', '-property', 'installationPath')
+    if ($Version) {
+        # Marketing year -> internal major version. A number below 100 is taken as the major itself.
+        $yearToMajor = @{ 2017 = 15; 2019 = 16; 2022 = 17; 2026 = 18 }
+        $major = if ($Version -lt 100) { $Version } else { $yearToMajor[$Version] }
+        if (-not $major) {
+            Write-Warning "Unknown Visual Studio year $Version. Use one of: $(($yearToMajor.Keys | Sort-Object) -join ', '), or a major version number."
+            return
+        }
+        $vswhereArgs += @('-version', "[$major.0,$($major + 1).0)")
+    }
+
+    $vsPath = & $vswhere @vswhereArgs
+    if (-not $vsPath) {
+        $installed = & $vswhere -prerelease -products * -property displayName
+        $what = if ($Version) { "Visual Studio $Version" } else { 'Visual Studio' }
+        Write-Warning "No $what installation found. Installed: $(if ($installed) { $installed -join '; ' } else { 'none' })"
+        return
+    }
+    & (Join-Path $vsPath 'Common7\Tools\Launch-VsDevShell.ps1') -Arch $Arch -HostArch $hostArch -SkipAutomaticLocation
 }
 
 function chromeq {
