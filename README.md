@@ -101,6 +101,15 @@ conan profile detect             # writes the untracked default profile
 curl -s https://ohmyposh.dev/install.sh | bash -s -- -d ~/.local/bin
 ```
 
+```sh
+# PowerShell 7 (Debian / Pengwin / Ubuntu) — for `unpushed`, see below.
+# From GitHub releases, not packages.microsoft.com (see Gotchas → Linux / WSL).
+url=$(curl -s https://api.github.com/repos/PowerShell/PowerShell/releases/latest \
+      | grep -o 'https://[^"]*deb_amd64\.deb' | head -1)
+wget -q "$url" -O /tmp/powershell.deb
+sudo apt install -y /tmp/powershell.deb && rm /tmp/powershell.deb
+```
+
 `bzip2` and `xz` unpack the cross-toolchain tarballs (`tar xjf` / `tar xJf`);
 minimal images such as Pengwin lack `bzip2`. `vim` matters more than it looks: `00-editors` falls back to it, and both
 Fedora minimal and Pi OS ship only `vi`. `meld` is the Linux default
@@ -535,6 +544,86 @@ explicitly, e.g. `uv sync --no-group cu13`. If an old machine-wide `UV_NO_GROUP`
 exists, remove it:
 `[Environment]::SetEnvironmentVariable("UV_NO_GROUP", $null, "User")`.
 
+## Repo cleanup: `unpushed` (`Get-UnpushedWork`)
+
+Answers "what would I lose by deleting this folder?" for every directory in
+`~/projects` (or a path given as the first argument). Runs in PowerShell 7 on
+Windows and Linux/WSL, and from bash through the `unpushed` wrapper in
+`40-dev`, which exists only when `pwsh` is installed.
+
+```sh
+unpushed                              # ~/projects
+unpushed /some/other/dir
+unpushed -SkipSize                    # skip the ignored-size scan (fast)
+unpushed -CheckRemoteTags             # ask each remote which tags it has
+```
+
+```
+Name                           Ignored IgnoredSize Status
+----                           ------- ----------- ------
+buildroot                            5      1.9 GB dirty
+m68k-toolchain                       2      8.5 GB clean
+```
+
+**Status** is `clean` or a `;`-joined list of: `not a git repo`, `NO REMOTE`,
+`dirty` (modified *or* untracked files), `unpushed` (commits on no remote
+branch), `unpushed tags`, `stash`, `tags: remote unreachable`.
+
+**Ignored / IgnoredSize** count and total the `.gitignore`d files. Git never
+tracked them, so they exist nowhere else: usually `.venv/` or `build/`, but
+also built toolchains (`m68k-toolchain`, needed by `path_ct`), wheels, datasets
+and `.env` files. `clean` with gigabytes ignored is not "safe to delete".
+
+Hidden properties, for `fl` or `select`: `IgnoredItems`, `IgnoredBytes` (sort
+by this, not by the text column), `UnpushedTags`, `TagCheckError`, `FullName`.
+
+```powershell
+unpushed | sort IgnoredBytes -Descending
+unpushed | ? Ignored | fl Name, IgnoredSize, IgnoredItems
+unpushed -CheckRemoteTags | ? TagCheckError | fl Name, TagCheckError
+```
+
+**Tags.** Offline, a tag counts as unpushed when no fetched remote branch
+contains its commit. That gives false positives on upstream clones (buildroot's
+2009 release tags sit on commits no current branch has) and misses an
+unpushed tag on an already-pushed commit. `-CheckRemoteTags` asks the remotes
+instead (`git ls-remote`, one network call each), with prompts disabled and ssh
+in batch mode with a 10 s timeout, so it never hangs on a passphrase. When no
+remote answers it says `tags: remote unreachable`, falls back to the offline
+guess, and keeps git's message in `TagCheckError` — that is how buildroot's
+dead `git.buildroot.net` origin turned up (it moved to
+`https://gitlab.com/buildroot.org/buildroot.git`).
+
+**Clearing `dirty`** caused only by build output: `git -C <repo> clean -nd` to
+list, `clean -fd` to delete. Not `-x`, which also deletes ignored files
+(buildroot's `dl/` and `output/`).
+
+**Files.**
+
+- `.chezmoitemplates/UnpushedWork.ps1` — the function; edit this one.
+- `.chezmoitemplates/UnpushedWork.format.ps1xml` — fixed-width table view.
+  Without it PowerShell sizes columns to the headers and truncates every value.
+  Loaded on first call, so startup cost is nil — but format data cannot be
+  unloaded, so after editing it open a new pwsh; `. $PROFILE` is not enough.
+- `Documents/PowerShell/UnpushedWork*.tmpl`, `dot_config/powershell/UnpushedWork*.tmpl`
+  — one-line stubs that include the two files above on each platform.
+- `dot_config/powershell/Microsoft.PowerShell_profile.ps1` — the Linux/WSL pwsh
+  profile: dot-sources `UnpushedWork.ps1` and starts Oh My Posh. Deliberately
+  not a copy of the Windows profile.
+- `tests/Test-UnpushedWork.ps1` — not deployed (`.chezmoiignore`). Builds
+  throwaway repos in the temp dir, one per case, and checks both modes (24
+  checks). Run after any change, on both platforms:
+
+  ```powershell
+  & (Join-Path (chezmoi source-path) 'tests/Test-UnpushedWork.ps1')       # pwsh
+  ```
+  ```sh
+  pwsh -File "$(chezmoi source-path)/tests/Test-UnpushedWork.ps1"         # bash
+  ```
+
+  It refuses to run against an older loaded copy of the function — after
+  `chezmoi apply`, `. $PROFILE` first.
+
 ## Gotchas
 
 ### chezmoi
@@ -635,6 +724,14 @@ exists, remove it:
   then sign out and in; Explorer caches known folders, a new shell is not
   enough. Note the redirection outlives OneDrive itself — `mamuska` had no
   OneDrive process running and the path was still redirected.
+- **`chezmoi cd` opens `cmd.exe` on Windows**, not PowerShell, inside the same
+  window — the prompt changes and `exit` gets you back. Use `chezmoi git -- …`
+  or `Set-Location (chezmoi source-path)`, or set `[cd] command = "pwsh"` in
+  the local `chezmoi.toml`.
+- **A comma inside a .NET method call is an argument separator**, so
+  `$set.Add($x -replace 'a', 'b')` passes *two* arguments and fails with
+  "Cannot find an overload for Add". The same goes for `-f`. Compute into a
+  variable first, or wrap the whole expression in another pair of parentheses.
 - **PowerShell will not concatenate `( )` with a following literal.**
   `(chezmoi source-path)\file` fails; use `"$(chezmoi source-path)\file"` or a
   variable. `git -C $src` is fine because it is a whole argument.
@@ -655,6 +752,16 @@ exists, remove it:
   installer copies (winget `JFrog.Conan`, Chocolatey `conan`, in
   `C:\Program Files\Conan\conan`) were removed; if one reappears, uninstall
   it so only `~\.local\bin\conan.exe` is on PATH.
+
+### Linux / WSL
+
+- **apt rejects `packages.microsoft.com`** on Pengwin: "Signing key … is not
+  bound … SHA1 is not considered secure since 2026-02-01". apt's `sqv`
+  verifier refuses Microsoft's SHA-1-bound repo key, so the repo counts as
+  unsigned. Do not weaken apt's policy; install PowerShell from the GitHub
+  `.deb` (see *Bootstrap*), and `sudo apt purge packages-microsoft-prod` if the
+  repo package went in. The `.deb` does not update with `apt upgrade` — rerun
+  the same lines for a new version.
 
 ### Misc
 
