@@ -467,6 +467,7 @@ function Show-Help {
             @{ Command = 'Get-CudaToolkit';     Name = 'Get-CudaToolkit'; Description = 'List installed CUDA Toolkits' }
             @{ Command = 'uv ...';              Name = 'uv';              Description = 'uv wrapper: applies the project''s .cuda-flavour (cu12/cu13) via UV_NO_GROUP' }
             @{ Command = 'Show-CudaFlavour';    Name = 'Show-CudaFlavour'; Description = 'Show which CUDA group uv uses in this project' }
+            @{ Command = 'unpushed [path]';     Name = 'Get-UnpushedWork'; Description = 'Show local-only work per repo in ~/projects (dirty, unpushed, stash, ignored + size)' }
         )
 
         'Network & Remote' = @(
@@ -502,9 +503,17 @@ function Show-Help {
       
             $exists = $false
 
-            if (-not [string]::IsNullOrWhiteSpace([string]$item.Name)) {
+            # Entries without a Name are checked by the first word of Command.
+            $lookup = if (-not [string]::IsNullOrWhiteSpace([string]$item.Name)) {
+                $item.Name
+            }
+            else {
+                ($item.Command -split '\s+')[0]
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($lookup)) {
                 $exists = $null -ne (
-                    Get-Command -Name $item.Name -ErrorAction SilentlyContinue
+                    Get-Command -Name $lookup -ErrorAction SilentlyContinue
                 )
             }
             $padded = $item.Command.PadRight($width)
@@ -1442,6 +1451,12 @@ function Backup-Projects
     $ProjectPath = [Environment]::GetFolderPath("UserProfile") + "\projects"
     ZipFiles $zippath $ProjectPath
 }
+
+# Get-UnpushedWork (`unpushed`): local-only work per repo in ~/projects.
+# Shared with the Linux/WSL profile; source is .chezmoitemplates/UnpushedWork.ps1.
+$unpushedScript = Join-Path $PSScriptRoot 'UnpushedWork.ps1'
+if (Test-Path -LiteralPath $unpushedScript) { . $unpushedScript }
+Remove-Variable -Name unpushedScript -ErrorAction SilentlyContinue
 
 #Import-Module PSColor
 $global:PSColor = @{

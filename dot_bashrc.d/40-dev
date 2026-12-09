@@ -31,3 +31,20 @@ path_ct ()
 {
 	export PATH="$HOME/projects/m68k-toolchain/.crosstool/bin:$PATH"
 }
+
+# `unpushed` from bash: runs Get-UnpushedWork in pwsh (loads the pwsh profile).
+# Arguments starting with '-' (e.g. -SkipSize) pass through as switches; the rest
+# are single-quoted for PowerShell so paths with spaces survive.
+if command -v pwsh >/dev/null 2>&1; then
+	unpushed ()
+	{
+		local a args=()
+		for a in "$@"; do
+			case "$a" in
+				-*) args+=("$a") ;;
+				*)  args+=("'${a//\'/\'\'}'") ;;
+			esac
+		done
+		pwsh -NoLogo -Command "Get-UnpushedWork ${args[*]}"
+	}
+fi

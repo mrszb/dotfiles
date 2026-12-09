@@ -5,6 +5,8 @@
 .bashrc.d
 .profile
 .bash_profile
+# pwsh on Windows reads Documents/PowerShell, not ~/.config/powershell.
+.config/powershell
 {{ else -}}
 # Unix machines don't want the PowerShell profile.
 Documents
@@ -20,3 +22,4 @@ Documents
 .conan2/**
 {{ end -}}
 README.md
+tests

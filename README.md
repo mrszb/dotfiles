@@ -204,6 +204,12 @@ opens a subshell that swallows the rest of a pasted block.
 - `dot_config/omp/cobalt2.omp.json` — Oh My Posh theme, one copy driving the
   prompt on every platform.
 - `Documents/PowerShell/` — PowerShell 7 profile, deployed on Windows only.
+- `dot_config/powershell/` — minimal pwsh profile for Linux/WSL (ignored on
+  Windows). It and the Windows profile both dot-source `UnpushedWork.ps1`.
+- `.chezmoitemplates/` — files shared between the Windows and Linux pwsh
+  profiles (`UnpushedWork.ps1` and its `.format.ps1xml`). The `.tmpl` stubs in
+  `Documents/PowerShell/` and `dot_config/powershell/` just include them, so
+  edit the copy here, never the rendered targets.
   `Microsoft.VSCode_profile.ps1` dot-sources the main one rather than being a
   second copy or a symlink (Windows symlinks need elevation or developer mode).
 - `dot_conan2/profiles/` — Conan 2 cross-compilation profiles (see below).
@@ -222,7 +228,7 @@ slot in without renaming.
 | `10-aliases` | general aliases — `ll`, `gl`, `openports`, disk usage, logs, `chrome-safe` |
 | `20-functions` | `extract`, `ftext`, `netinfo`, `whatsmyip`, `findpi`, `distribution`, `ver` |
 | `30-platform` | WSL detection; exports `IS_WSL`; `vc`, `bcompare`, `diffui` |
-| `40-dev` | cmake variants, `~/x-tools/*/bin` on PATH, JetBrains Toolbox, `path_ct` |
+| `40-dev` | cmake variants, `~/x-tools/*/bin` on PATH, JetBrains Toolbox, `path_ct`, `unpushed` (via pwsh) |
 | `60-wsl` | WSL only — `radio`, `rtlperm`, `LD_LIBRARY_PATH` for locally built libs |
 | `70-prompt` | Oh My Posh if installed, else bash-git-prompt |
 | `80-cuda` | `CUDA_HOME`, `cuda-pin-gcc`, `cuda-cmake` — returns early without nvcc |
