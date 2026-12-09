@@ -1,4 +1,4 @@
-﻿
+
 #from : https://raw.githubusercontent.com/ChrisTitusTech/powershell-profile/main/Microsoft.PowerShell_profile.ps1
 # Profile maintenance metadata
 $script:ProfileInfo = [ordered]@{
@@ -445,6 +445,8 @@ function Show-Help {
             @{ Command = 'pgrep <name>';    Name = 'pgrep';      Description = 'Find process by name' }
             @{ Command = 'pkill <name>';    Name = 'pkill';      Description = 'Stop process by name' }
             @{ Command = 'uptime';          Name = 'uptime';     Description = 'Show system uptime' }
+            @{ Command = 'Get-WslDisk';      Name = 'Get-WslDisk';      Description = 'Size of each WSL distro''s virtual disk (ext4.vhdx)' }
+            @{ Command = 'Optimize-WslDisk'; Name = 'Optimize-WslDisk'; Description = 'Shut down WSL and compact its virtual disks (admin; fstrim inside first)' }
             @{ Command = 'winutil';         Name = 'winutil';    Description = 'Launch WinUtil' }
             @{ Command = 'winutildev';      Name = 'winutildev'; Description = 'Launch WinUtil Dev' }
         )
@@ -472,7 +474,7 @@ function Show-Help {
 
         'Network & Remote' = @(
             @{ Command = 'ssh-copy-id <host>'; Name = 'ssh-copy-id';  Description = 'Install SSH public key on remote host' }
-            @{ Command = 'wake <mac>';         Name = 'wake';         Description = 'Send Wake-on-LAN packet' }
+            @{ Command = 'wake <machine>';     Name = 'wake';         Description = 'Wake a known machine by name (cube, blava, mamuska)' }
             @{ Command = 'wake_on_lan <mac>';  Name = 'wake_on_lan';  Description = 'Send Wake-on-LAN packet' }
             @{ Command = 'Share-RTLSDR';       Name = 'Share-RTLSDR'; Description = 'Share RTL-SDR device' }
         )
@@ -1450,6 +1452,58 @@ function Backup-Projects
     
     $ProjectPath = [Environment]::GetFolderPath("UserProfile") + "\projects"
     ZipFiles $zippath $ProjectPath
+}
+
+# WSL virtual disks: list size per distro, and compact them (ext4.vhdx never
+# shrinks by itself). Run `sudo fstrim -av` inside the distro before compacting.
+function Get-WslDisk {
+    [CmdletBinding()]
+    param()
+    Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction SilentlyContinue |
+        Get-ItemProperty |
+        ForEach-Object {
+            $vhdx = Join-Path ($_.BasePath -replace '^\\\\\?\\', '') 'ext4.vhdx'
+            $item = Get-Item -LiteralPath $vhdx -ErrorAction SilentlyContinue
+            [pscustomobject]@{
+                Distro = $_.DistributionName
+                SizeGB = if ($item) { [math]::Round($item.Length / 1GB, 1) } else { $null }
+                Vhdx   = $vhdx
+            }
+        }
+}
+
+function Optimize-WslDisk {
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        # Distro name as Get-WslDisk shows it; default: all distros with a vhdx.
+        [string[]]$Distro
+    )
+
+    $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $admin) { throw 'Optimize-WslDisk needs an elevated PowerShell (diskpart). Try: admin' }
+
+    $disks = @(Get-WslDisk | Where-Object { $_.SizeGB -and (-not $Distro -or $_.Distro -in $Distro) })
+    if (-not $disks) { Write-Warning 'No matching WSL disk found.'; return }
+
+    if (-not $PSCmdlet.ShouldProcess(($disks.Distro -join ', '), 'wsl --shutdown and compact')) { return }
+    wsl --shutdown
+    Start-Sleep -Seconds 3
+
+    foreach ($d in $disks) {
+        $script = Join-Path $env:TEMP "compact-wsl-$([guid]::NewGuid()).txt"
+        @(
+            "select vdisk file=""$($d.Vhdx)"""
+            'attach vdisk readonly'
+            'compact vdisk'
+            'detach vdisk'
+        ) | Set-Content -LiteralPath $script -Encoding ascii
+        Write-Host "Compacting $($d.Distro) ($($d.SizeGB) GB) ..." -ForegroundColor Cyan
+        diskpart /s $script | Out-Host
+        Remove-Item -LiteralPath $script -ErrorAction SilentlyContinue
+        $after = [math]::Round((Get-Item -LiteralPath $d.Vhdx).Length / 1GB, 1)
+        Write-Host ("{0}: {1} GB -> {2} GB" -f $d.Distro, $d.SizeGB, $after) -ForegroundColor Green
+    }
 }
 
 # Get-UnpushedWork (`unpushed`): local-only work per repo in ~/projects.
