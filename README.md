@@ -439,6 +439,161 @@ WSL distro, so any of them can use the dongle once usbipd-win is installed.
 Per machine you still need usbipd-win on Windows and the rtl-sdr tools built
 inside the distro; neither is managed here.
 
+## WSL networking (mirrored mode)
+
+WSL 2 defaults to **NAT**: the distro gets a private `172.x` address that
+changes on every restart. Windows reaches it through `localhost`, but other
+machines on the LAN cannot reach it at all. **Mirrored** mode makes WSL share
+Windows' own interfaces and IP, so a service in WSL is reachable from the LAN
+at the Windows machine's address.
+
+| Machine | Mode |
+|---|---|
+| `mamuska` | mirrored (`192.168.0.11`, set up 2026-12) |
+| `masina`, `blava`, `lgpro` | NAT (default) |
+
+`.wslconfig` is not managed by chezmoi; it is set by hand per machine.
+
+### Turning it on
+
+1. **Update WSL first.** Mirrored mode needs Windows 11 22H2+ *and* a current
+   WSL. With an old WSL on a new Windows build it fails silently and starts
+   with **no network at all** (see *Troubleshooting*).
+   ```powershell
+   wsl --shutdown
+   wsl --update
+   wsl --version          # mamuska went from 2.3.26 to a current release
+   ```
+2. **Create `%UserProfile%\.wslconfig`** on Windows. In PowerShell that is
+   `code $HOME\.wslconfig`; `%UserProfile%` is cmd syntax and PowerShell passes
+   it through literally.
+   ```ini
+   [wsl2]
+   networkingMode=mirrored
+   ```
+3. **Restart WSL** and read the start-up messages:
+   ```powershell
+   wsl --shutdown
+   wsl -e true
+   ```
+   *"Mirrored networking is using a smaller ephemeral port range (1024 ports
+   instead of 4096)"* is informational and appears once. *"Unknown key
+   'automount.crossDistro' in /etc/wsl.conf"* comes from Pengwin's default
+   `wsl.conf`; remove that line inside the distro:
+   `sudo sed -i '/^\s*crossDistro\s*=/d' /etc/wsl.conf`.
+4. **Verify inside WSL:**
+   ```bash
+   wslinfo --networking-mode    # mirrored
+   ip -br addr                  # one ethN UP with the LAN address; the rest DOWN is normal
+   ping -c1 1.1.1.1
+   ```
+   The `DOWN` interfaces are mirrors of Windows adapters that are not connected
+   (other NICs, Wi-Fi, Hyper-V and VPN adapters). `10.255.255.254` on `lo` is
+   WSL's DNS helper and exists in every mode.
+
+5. **Reserve the address** for the machine in the router's DHCP settings, so
+   the LAN address other devices use does not change.
+
+### Letting LAN machines in: the Hyper-V firewall
+
+WSL runs in a Hyper-V VM, and in mirrored mode inbound traffic to it goes
+through the **Hyper-V firewall**, which is separate from Windows Defender
+Firewall and **blocks inbound by default**. An ordinary `New-NetFirewallRule`
+has no effect on WSL. Open one port at a time, limited to the home subnet
+(admin PowerShell):
+
+```powershell
+New-NetFirewallHyperVRule -Name 'WSL-8000' -DisplayName 'WSL port 8000 (LAN)' -Direction Inbound `
+    -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8000 `
+    -RemoteAddresses 192.168.0.0/24
+```
+
+`{40E0AC32-…}` is WSL's fixed VM creator ID, the same on every machine, so the
+rule covers all WSL distros and no other VM. `-LocalPorts` takes lists and
+ranges (`8000,8888`, `8000-8010`); add a separate `-Protocol UDP` rule for UDP
+services. Without `-RemoteAddresses`, anything that can reach the machine may
+connect.
+
+```powershell
+# list WSL's rules (WslCore-* ICMP and mDNS rules are WSL's own defaults: keep them)
+Get-NetFirewallHyperVRule -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' |
+    ft Name, DisplayName, Direction, Action, Enabled
+
+Remove-NetFirewallHyperVRule -Name 'WSL-8000'
+```
+
+`Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-…}' -DefaultInboundAction Allow`
+opens every port at once — avoid it; per-port rules are the safer habit.
+
+### Testing from another machine
+
+The service in WSL must listen on `0.0.0.0`, not `127.0.0.1` (many dev servers
+default to localhost: `jupyter lab --ip 0.0.0.0`, `--host 0.0.0.0`, …).
+Serve an empty folder, not `~`:
+
+```bash
+mkdir -p /tmp/webtest && cd /tmp/webtest && echo hello > index.html
+python3 -m http.server 8000 --bind 0.0.0.0
+```
+
+Then from a Pi or laptop: `curl http://192.168.0.11:8000` → `hello`. A test
+from the Windows machine itself proves nothing, since that traffic never leaves
+the box. If it times out, check that Windows treats the home network as
+`Private`: `Get-NetConnectionProfile`, then
+`Set-NetConnectionProfile -InterfaceAlias '<alias>' -NetworkCategory Private`.
+
+Who is listening on a port:
+
+```bash
+sudo ss -ltnp 'sport = :8000'              # WSL: program, pid, bound address
+```
+```powershell
+Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue |
+    ForEach-Object { Get-Process -Id $_.OwningProcess } | ft Id, ProcessName, Path   # Windows
+```
+
+A port held by WSL does not appear as a Windows listener; an empty Windows
+result next to a WSL `LISTEN` line means no conflict.
+
+### Port conflicts between Windows and WSL
+
+In mirrored mode Windows and WSL share one port space: **whichever binds a port
+first gets it**, and the other fails with "address already in use". The
+`[experimental] ignoredPorts=8000` setting in `.wslconfig` lets a Linux app
+bind a port Windows holds, but it then only receives traffic from inside WSL.
+Give Windows and WSL services different ports.
+
+(In NAT mode both can bind the same port without error, but Windows'
+`localhost:port` reaches the Windows app; WSL's localhost forwarding only
+applies when the Windows port is free.)
+
+### Outside the home network
+
+Not through the router — nothing is port-forwarded and that stays so. Install
+Tailscale inside WSL (`curl -fsSL https://tailscale.com/install.sh | sh`,
+`sudo tailscale up`): the distro gets its own tailnet address reachable from
+the other devices anywhere, with nothing exposed publicly.
+
+### Troubleshooting
+
+- **`wslinfo --networking-mode` says `none`, `ip -br addr` shows only `lo`,
+  ping says "Network is unreachable".** Mirrored mode failed and WSL did *not*
+  fall back to NAT. On `mamuska` the cause was WSL 2.3.26 on Windows build
+  26300; `wsl --update` fixed it. To get networking back while investigating,
+  comment out `networkingMode=mirrored` and `wsl --shutdown`.
+- **Back to NAT** at any time: remove or comment out the line, `wsl --shutdown`.
+- **NAT-only port forwarding** (if mirrored is not an option): Windows forwards
+  one port to the distro's current address, which must be redone after every
+  WSL restart:
+  ```powershell
+  $wslIp = (wsl hostname -I).Trim().Split()[0]
+  netsh interface portproxy add v4tov4 listenport=8000 listenaddress=0.0.0.0 connectport=8000 connectaddress=$wslIp
+  New-NetFirewallRule -DisplayName 'WSL 8000' -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow
+  ```
+- **`hostname = mamuska-wsl`** in `/etc/wsl.conf` is only the distro's own
+  name. In mirrored mode WSL has no separate network identity: other machines
+  connect to the Windows host (`mamuska` / its IP).
+
 ## CUDA
 
 ### Linux: `80-cuda`
