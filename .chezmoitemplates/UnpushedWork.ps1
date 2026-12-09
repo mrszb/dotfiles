@@ -9,6 +9,11 @@
 # entries; the full list is in .IgnoredItems and the raw size in .IgnoredBytes
 # (e.g. `unpushed | sort IgnoredBytes -desc` or `unpushed | ? Ignored | fl Name, IgnoredItems`).
 # -SkipSize skips the size scan, which can be slow on big venvs or node_modules.
+# -CheckRemoteTags asks each remote which tags it has (git ls-remote, one network
+# call per remote) instead of guessing offline. The offline guess flags tags on
+# commits no fetched remote branch contains, so upstream clones (buildroot) show
+# old release tags, and it misses an unpushed tag on an already-pushed commit.
+# Tag names are in .UnpushedTags either way.
 function Get-UnpushedWork {
     [CmdletBinding()]
     param(
@@ -16,8 +21,20 @@ function Get-UnpushedWork {
         [ValidateNotNullOrEmpty()]
         [string]$Path = (Join-Path $HOME 'projects'),
 
-        [switch]$SkipSize
+        [switch]$SkipSize,
+
+        [switch]$CheckRemoteTags
     )
+
+    # ls-remote must never stop to ask for a password or passphrase: fail instead.
+    $savedPrompt = $env:GIT_TERMINAL_PROMPT
+    $savedSsh    = $env:GIT_SSH_COMMAND
+    if ($CheckRemoteTags) {
+        $env:GIT_TERMINAL_PROMPT = '0'
+        if (-not $savedSsh -and -not (git config --global core.sshCommand)) {
+            $env:GIT_SSH_COMMAND = 'ssh -o BatchMode=yes -o ConnectTimeout=10'
+        }
+    }
 
     # Fixed-width table view (UnpushedWork.format.ps1xml next to this profile),
     # loaded once per session on first use so it costs nothing at startup.
@@ -36,53 +53,93 @@ function Get-UnpushedWork {
         else                { '' }
     }
 
-    Get-ChildItem -LiteralPath $Path -Directory | ForEach-Object {
-        $p = $_.FullName
-        $flags = @()
-        $ign   = @()
-        $bytes = [long]0
+    try {
+        Get-ChildItem -LiteralPath $Path -Directory | ForEach-Object {
+            $p = $_.FullName
+            $flags = @()
+            $ign   = @()
+            $tags  = @()
+            $bytes = [long]0
 
-        if (-not (Test-Path (Join-Path $p '.git'))) {
-            $flags += 'not a git repo'
-        }
-        else {
-            if (-not (git -C $p remote))                                    { $flags += 'NO REMOTE' }
-            if (git -C $p status --porcelain)                               { $flags += 'dirty' }
-            if (git -C $p log --branches --not --remotes --oneline 2>$null) { $flags += 'unpushed' }
-            if (git -C $p log --tags --not --remotes --oneline 2>$null)     { $flags += 'unpushed tags' }
-            if (git -C $p stash list)                                       { $flags += 'stash' }
+            if (-not (Test-Path (Join-Path $p '.git'))) {
+                $flags += 'not a git repo'
+            }
+            else {
+                $remotes = @(git -C $p remote)
+                if (-not $remotes)                                              { $flags += 'NO REMOTE' }
+                if (git -C $p status --porcelain)                               { $flags += 'dirty' }
+                if (git -C $p log --branches --not --remotes --oneline 2>$null) { $flags += 'unpushed' }
 
-            # -z: NUL-separated and unquoted, so paths with spaces come through intact.
-            $ign = @((git -C $p status --porcelain --ignored -z 2>$null) -join "`0" -split "`0" |
-                     Where-Object { $_ -like '!! *' } |
-                     ForEach-Object { $_.Substring(3) })
-
-            if (-not $SkipSize) {
-                foreach ($rel in $ign) {
-                    $item = Get-Item -LiteralPath (Join-Path $p $rel.TrimEnd('/')) -Force -ErrorAction SilentlyContinue
-                    if (-not $item) { continue }
-                    if ($item.PSIsContainer) {
-                        $sum = (Get-ChildItem -LiteralPath $item.FullName -Recurse -File -Force -ErrorAction SilentlyContinue |
-                                Measure-Object -Property Length -Sum).Sum
-                        if ($sum) { $bytes += $sum }
+                $checkedRemote = $false
+                if ($CheckRemoteTags -and $remotes) {
+                    $remoteTags = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+                    foreach ($r in $remotes) {
+                        $out = git -C $p ls-remote --tags --refs $r 2>$null
+                        if ($LASTEXITCODE -eq 0) {
+                            $checkedRemote = $true
+                            foreach ($line in $out) {
+                                $tagName = ($line -split "`t")[1] -replace '^refs/tags/', ''
+                                [void]$remoteTags.Add($tagName)
+                            }
+                        }
+                    }
+                    if ($checkedRemote) {
+                        $tags = @(git -C $p for-each-ref refs/tags --format='%(refname:strip=2)' |
+                                  Where-Object { -not $remoteTags.Contains($_) })
                     }
                     else {
-                        $bytes += $item.Length
+                        $flags += 'tags: remote unreachable'
+                    }
+                }
+                if (-not $checkedRemote) {
+                    # Offline guess: tags on commits that no fetched remote branch contains.
+                    $tags = @(git -C $p log --tags --not --remotes --simplify-by-decoration --format=%D 2>$null |
+                              ForEach-Object { $_ -split ', ' } |
+                              Where-Object { $_ -like 'tag: *' } |
+                              ForEach-Object { $_.Substring(5) })
+                }
+                if ($tags)                                                      { $flags += 'unpushed tags' }
+
+                if (git -C $p stash list)                                       { $flags += 'stash' }
+
+                # -z: NUL-separated and unquoted, so paths with spaces come through intact.
+                $ign = @((git -C $p status --porcelain --ignored -z 2>$null) -join "`0" -split "`0" |
+                         Where-Object { $_ -like '!! *' } |
+                         ForEach-Object { $_.Substring(3) })
+
+                if (-not $SkipSize) {
+                    foreach ($rel in $ign) {
+                        $item = Get-Item -LiteralPath (Join-Path $p $rel.TrimEnd('/')) -Force -ErrorAction SilentlyContinue
+                        if (-not $item) { continue }
+                        if ($item.PSIsContainer) {
+                            $sum = (Get-ChildItem -LiteralPath $item.FullName -Recurse -File -Force -ErrorAction SilentlyContinue |
+                                    Measure-Object -Property Length -Sum).Sum
+                            if ($sum) { $bytes += $sum }
+                        }
+                        else {
+                            $bytes += $item.Length
+                        }
                     }
                 }
             }
-        }
 
-        [pscustomobject]@{
-            PSTypeName   = 'UnpushedWork.Repo'
-            Name         = $_.Name
-            Status       = if ($flags) { $flags -join '; ' } else { 'clean' }
-            Ignored      = $ign.Count
-            IgnoredSize  = if ($SkipSize) { '' } else { & $formatBytes $bytes }
-            IgnoredBytes = $bytes
-            IgnoredItems = $ign
-            FullName     = $p
+            [pscustomobject]@{
+                PSTypeName   = 'UnpushedWork.Repo'
+                Name         = $_.Name
+                Status       = if ($flags) { $flags -join '; ' } else { 'clean' }
+                Ignored      = $ign.Count
+                IgnoredSize  = if ($SkipSize) { '' } else { & $formatBytes $bytes }
+                IgnoredBytes = $bytes
+                IgnoredItems = $ign
+                UnpushedTags = $tags
+                FullName     = $p
+            }
         }
+    }
+    finally {
+        # Restore even on Ctrl+C.
+        $env:GIT_TERMINAL_PROMPT = $savedPrompt
+        $env:GIT_SSH_COMMAND     = $savedSsh
     }
 }
 
